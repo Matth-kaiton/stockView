@@ -2,18 +2,18 @@ services:
   database:
     image: postgres:18-alpine
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:?}
-      POSTGRES_USER: ${POSTGRES_USER:?}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
-    ports: ["127.0.0.1:5432:5432"]
+      POSTGRES_DB: ${POSTGRES_DB:-stock}
+      POSTGRES_USER: ${POSTGRES_USER:-stock}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-stock}
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
       timeout: 5s
       retries: 10
     # PG 18+ : monter le dossier parent, monter /var/lib/postgresql/data empêche le démarrage
     volumes:
       - db_data:/var/lib/postgresql
+    networks: [db]
 
   adminer:
     image: adminer
@@ -21,6 +21,28 @@ services:
     depends_on: [database]
     environment:
       ADMINER_DEFAULT_SERVER: database
+    networks: [default, db]
+
+  backend:
+    build:
+      context: ./docker/backend
+      args:
+        UID: "${UID:-1000}"
+        GID: "${GID:-1000}"
+    environment:
+      SERVER_NAME: ":8000"
+      DATABASE_URL: "postgresql://${POSTGRES_USER:-stock}:${POSTGRES_PASSWORD:-stock}@database:5432/${POSTGRES_DB:-stock}?serverVersion=18&charset=utf8"
+    volumes: ["./backend:/app"]
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      database:
+        condition: service_healthy
+    networks: [default, db]
+
+# db interne : seuls backend et adminer joignent la base
+networks:
+  db:
+    internal: true
 
 volumes:
   db_data: {}
