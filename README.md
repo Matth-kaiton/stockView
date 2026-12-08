@@ -8,6 +8,7 @@ Docker avec Compose. Rien d'autre : PHP, Composer et la base tournent dans des c
 
 ```sh
 docker compose run --rm --no-deps backend composer install  # disparaît à la tâche 7 (installation automatique au démarrage)
+docker compose run --rm backend php bin/console doctrine:migrations:migrate -n  # automatique à la tâche 7
 docker compose up --build
 ```
 
@@ -35,6 +36,23 @@ curl -X POST http://localhost:8000/api/login \
 Le token s'envoie dans l'en-tête `Authorization: Bearer <token>`. Dans Swagger UI, bouton **Authorize** : collez le token seul, Swagger ajoute lui-même le préfixe `Bearer`.
 
 Les clés de signature (`backend/config/jwt/*.pem`) ne sont pas versionnées. Pour les générer : `docker compose run --rm --no-deps backend php bin/console lexik:jwt:generate-keypair --skip-if-exists`.
+
+## Ressources de l'API
+
+Format JSON-LD : une collection renvoie ses éléments dans `member` et leur nombre dans `totalItems`. Toutes ces routes exigent un token (`401` sinon) ; une opération réservée à l'admin répond `403` à un simple utilisateur.
+
+| Ressource | Lecture (ROLE_USER) | Écriture |
+|---|---|---|
+| `/api/categories` | `GET` liste et détail | `POST`, `PATCH` : admin. Pas de suppression |
+| `/api/products` | `GET` liste et détail | `POST`, `PATCH`, `DELETE` : admin |
+| `/api/stock_movements` | `GET` liste et détail | `POST` : pas encore opérationnel (enregistrement des mouvements à venir). Ni modification ni suppression |
+| `/api/products/{id}/stock_movements` | `GET` : historique d'un produit, du plus récent au plus ancien | — |
+| `/api/users` | `GET` liste et détail : admin uniquement | — |
+
+- Le nom d'une catégorie est unique et stocké en minuscules, sans espaces autour (`" Informatique "` devient `"informatique"`).
+- La liste des produits se filtre sur l'archivage : `GET /api/products?archived=false` (ou `true`). Sans paramètre, elle renvoie tous les produits.
+- Le stock d'un produit (`quantity`) est en lecture seule.
+- Le prix est une chaîne décimale à deux chiffres après la virgule au plus (`"12.50"`).
 
 ## Commandes backend
 

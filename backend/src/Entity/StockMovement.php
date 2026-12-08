@@ -1,0 +1,162 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Entity;
+
+use ApiPlatform\Metadata\ApiResource;
+use ApiPlatform\Metadata\Get;
+use ApiPlatform\Metadata\GetCollection;
+use ApiPlatform\Metadata\Link;
+use ApiPlatform\Metadata\Post;
+use App\Enum\MovementType;
+use App\Repository\StockMovementRepository;
+use Doctrine\ORM\Mapping as ORM;
+use Symfony\Component\Serializer\Attribute\Groups;
+use Symfony\Component\Validator\Constraints as Assert;
+
+#[ORM\Entity(repositoryClass: StockMovementRepository::class)]
+#[ApiResource(
+    operations: [
+        new Get(),
+        new GetCollection(),
+        new Post(),
+        new GetCollection(
+            uriTemplate: '/products/{productId}/stock_movements',
+            uriVariables: ['productId' => new Link(fromClass: Product::class, toProperty: 'product')],
+        ),
+    ],
+    normalizationContext: ['groups' => ['movement:read']],
+    denormalizationContext: ['groups' => ['movement:write']],
+    order: ['createdAt' => 'DESC', 'id' => 'DESC'],
+)]
+class StockMovement
+{
+    #[ORM\Id]
+    #[ORM\GeneratedValue]
+    #[ORM\Column]
+    #[Groups(['movement:read'])]
+    private ?int $id = null;
+
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: false)]
+    #[Assert\NotNull]
+    #[Groups(['movement:read', 'movement:write'])]
+    private ?Product $product = null;
+
+    #[ORM\Column(enumType: MovementType::class)]
+    #[Assert\NotNull]
+    #[Groups(['movement:read', 'movement:write'])]
+    private ?MovementType $type = null;
+
+    #[ORM\Column]
+    #[Assert\PositiveOrZero]
+    #[Groups(['movement:read', 'movement:write'])]
+    private int $quantity = 0;
+
+    #[ORM\Column(length: 255, nullable: true)]
+    #[Assert\Length(max: 255)]
+    #[Groups(['movement:read', 'movement:write'])]
+    private ?string $reason = null;
+
+    #[ORM\Column]
+    #[Groups(['movement:read'])]
+    private int $delta = 0;
+
+    #[ORM\Column]
+    #[Groups(['movement:read'])]
+    private \DateTimeImmutable $createdAt;
+
+    // no Assert\NotNull: the processor sets the user after validation
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: false)]
+    #[Groups(['movement:read'])]
+    private ?User $user = null;
+
+    public function __construct()
+    {
+        $this->createdAt = new \DateTimeImmutable();
+    }
+
+    public function getId(): ?int
+    {
+        return $this->id;
+    }
+
+    public function getProduct(): ?Product
+    {
+        return $this->product;
+    }
+
+    public function setProduct(Product $product): static
+    {
+        $this->product = $product;
+
+        return $this;
+    }
+
+    public function getType(): ?MovementType
+    {
+        return $this->type;
+    }
+
+    public function setType(MovementType $type): static
+    {
+        $this->type = $type;
+
+        return $this;
+    }
+
+    public function getQuantity(): int
+    {
+        return $this->quantity;
+    }
+
+    public function setQuantity(int $quantity): static
+    {
+        $this->quantity = $quantity;
+
+        return $this;
+    }
+
+    public function getReason(): ?string
+    {
+        return $this->reason;
+    }
+
+    public function setReason(?string $reason): static
+    {
+        $this->reason = $reason;
+
+        return $this;
+    }
+
+    public function getDelta(): int
+    {
+        return $this->delta;
+    }
+
+    public function setDelta(int $delta): static
+    {
+        $this->delta = $delta;
+
+        return $this;
+    }
+
+    public function getCreatedAt(): \DateTimeImmutable
+    {
+        return $this->createdAt;
+    }
+
+    public function getUser(): ?User
+    {
+        return $this->user;
+    }
+
+    public function setUser(User $user): static
+    {
+        $this->user = $user;
+
+        return $this;
+    }
+}
