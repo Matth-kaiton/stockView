@@ -9,6 +9,7 @@ Docker avec Compose. Rien d'autre : PHP, Composer et la base tournent dans des c
 ```sh
 docker compose run --rm --no-deps backend composer install  # disparaît à la tâche 7 (installation automatique au démarrage)
 docker compose run --rm backend php bin/console doctrine:migrations:migrate -n  # automatique à la tâche 7
+docker compose run --rm backend php bin/console doctrine:fixtures:load -n  # automatique à la tâche 7, ATTENTION : vide la base
 docker compose up --build
 ```
 
@@ -32,6 +33,13 @@ curl -X POST http://localhost:8000/api/login \
   -d '{"email":"<email>","password":"<mot de passe>"}'
 # → {"token":"..."}
 ```
+
+Comptes de test, créés par les fixtures :
+
+| Email | Mot de passe | Rôle |
+|---|---|---|
+| `admin@test.fr` | `admin` | `ROLE_ADMIN` |
+| `user@test.fr` | `user` | `ROLE_USER` |
 
 Le token s'envoie dans l'en-tête `Authorization: Bearer <token>`. Dans Swagger UI, bouton **Authorize** : collez le token seul, Swagger ajoute lui-même le préfixe `Bearer`.
 
