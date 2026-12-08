@@ -1,0 +1,13 @@
+/.env
+/backend/vendor/
+/backend/var/
+/backend/.env.local
+/backend/.env.*.local
+/backend/config/jwt/*.pem
+/backend/.phpunit.cache/
+/frontend/node_modules/
+/frontend/dist/
+/frontend/.env.local
+.idea/
+.vscode/
+.DS_Store
