@@ -53,13 +53,15 @@ Format JSON-LD : une collection renvoie ses éléments dans `member` et leur nom
 |---|---|---|
 | `/api/categories` | `GET` liste et détail | `POST`, `PATCH` : admin. Pas de suppression |
 | `/api/products` | `GET` liste et détail | `POST`, `PATCH`, `DELETE` : admin |
-| `/api/stock_movements` | `GET` liste et détail | `POST` : pas encore opérationnel (enregistrement des mouvements à venir). Ni modification ni suppression |
+| `/api/stock_movements` | `GET` liste et détail | `POST` : `IN`/`OUT` pour tout utilisateur connecté, `ADJUSTMENT` admin uniquement. Ni modification ni suppression |
 | `/api/products/{id}/stock_movements` | `GET` : historique d'un produit, du plus récent au plus ancien | — |
 | `/api/users` | `GET` liste et détail : admin uniquement | — |
 
 - Le nom d'une catégorie est unique et stocké en minuscules, sans espaces autour (`" Informatique "` devient `"informatique"`).
 - La liste des produits se filtre sur l'archivage : `GET /api/products?archived=false` (ou `true`). Sans paramètre, elle renvoie tous les produits.
-- Le stock d'un produit (`quantity`) est en lecture seule.
+- Le stock d'un produit (`quantity`) est en lecture seule : il ne change que par un mouvement.
+- Mouvement (`POST /api/stock_movements` avec `product`, `type`, `quantity`, `reason`) : `IN` ajoute, `OUT` retire, `ADJUSTMENT` fixe le stock à `quantity`. Le serveur renseigne `user` (l'appelant) et `delta` (variation réelle du stock).
+- Réponses `422` : stock insuffisant pour une sortie, quantité négative (ou nulle pour `IN`/`OUT`), motif manquant pour un ajustement, produit archivé. `403` : ajustement par un non-admin (la validation passe avant : un ajustement invalide répond `422` même à un non-admin).
 - Le prix est une chaîne décimale à deux chiffres après la virgule au plus (`"12.50"`).
 
 ## Commandes backend

@@ -11,16 +11,18 @@ use ApiPlatform\Metadata\Link;
 use ApiPlatform\Metadata\Post;
 use App\Enum\MovementType;
 use App\Repository\StockMovementRepository;
+use App\State\StockMovementProcessor;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 #[ORM\Entity(repositoryClass: StockMovementRepository::class)]
 #[ApiResource(
     operations: [
         new Get(),
         new GetCollection(),
-        new Post(),
+        new Post(processor: StockMovementProcessor::class),
         new GetCollection(
             uriTemplate: '/products/{productId}/stock_movements',
             uriVariables: ['productId' => new Link(fromClass: Product::class, toProperty: 'product')],
@@ -76,6 +78,23 @@ class StockMovement
     public function __construct()
     {
         $this->createdAt = new \DateTimeImmutable();
+    }
+
+    #[Assert\Callback]
+    public function validate(ExecutionContextInterface $context): void
+    {
+        if (null === $this->product || null === $this->type) {
+            return;
+        }
+        if (MovementType::ADJUSTMENT !== $this->type && 0 === $this->quantity) {
+            $context->buildViolation('La quantité doit être supérieure à 0.')->atPath('quantity')->addViolation();
+        }
+        if (MovementType::ADJUSTMENT === $this->type && '' === trim((string) $this->reason)) {
+            $context->buildViolation('Le motif est obligatoire pour un ajustement.')->atPath('reason')->addViolation();
+        }
+        if ($this->product->isArchived()) {
+            $context->buildViolation('Produit archivé : aucun mouvement possible.')->atPath('product')->addViolation();
+        }
     }
 
     public function getId(): ?int

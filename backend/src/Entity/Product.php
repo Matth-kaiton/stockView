@@ -12,6 +12,8 @@ use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\QueryParameter;
+use App\Enum\MovementType;
+use App\Exception\InsufficientStockException;
 use App\Repository\ProductRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
@@ -169,6 +171,23 @@ class Product
     public function getQuantity(): int
     {
         return $this->quantity;
+    }
+
+    /** Applies the movement and returns the stock delta. */
+    public function applyMovement(MovementType $type, int $quantity): int
+    {
+        $target = match ($type) {
+            MovementType::IN => $this->quantity + $quantity,
+            MovementType::OUT => $this->quantity - $quantity,
+            MovementType::ADJUSTMENT => $quantity,
+        };
+        if ($target < 0) {
+            throw new InsufficientStockException(\sprintf('Stock insuffisant pour "%s" : %d disponible(s), %d demandé(s).', $this->sku, $this->quantity, $quantity));
+        }
+        $delta = $target - $this->quantity;
+        $this->quantity = $target;
+
+        return $delta;
     }
 
     public function getAlertThreshold(): int
