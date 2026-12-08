@@ -1,6 +1,12 @@
 api_platform:
     title: Hello API Platform
     version: 1.0.0
+    # api_keys adds the global JWT requirement in Swagger; Lexik replaces the scheme with http bearer
+    swagger:
+        api_keys:
+            JWT:
+                name: Authorization
+                type: header
     defaults:
         stateless: true
         cache_headers:
