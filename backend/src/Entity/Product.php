@@ -14,6 +14,7 @@ use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\QueryParameter;
 use App\Enum\MovementType;
 use App\Exception\InsufficientStockException;
+use App\Exception\StockLimitExceededException;
 use App\Repository\ProductRepository;
 use App\State\ProductDeleteProcessor;
 use Doctrine\DBAL\Types\Types;
@@ -27,7 +28,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[UniqueEntity(fields: ['sku'])]
 #[ApiResource(
     operations: [
-        new Get(),
+        new Get(requirements: ['id' => '\d{1,9}']),
         new GetCollection(parameters: [
             'archived' => new QueryParameter(
                 filter: new ExactFilter(),
@@ -37,8 +38,8 @@ use Symfony\Component\Validator\Constraints as Assert;
             ),
         ]),
         new Post(security: "is_granted('ROLE_ADMIN')"),
-        new Patch(security: "is_granted('ROLE_ADMIN')"),
-        new Delete(security: "is_granted('ROLE_ADMIN')", processor: ProductDeleteProcessor::class),
+        new Patch(security: "is_granted('ROLE_ADMIN')", requirements: ['id' => '\d{1,9}']),
+        new Delete(security: "is_granted('ROLE_ADMIN')", requirements: ['id' => '\d{1,9}'], processor: ProductDeleteProcessor::class),
     ],
     normalizationContext: ['groups' => ['product:read']],
     denormalizationContext: ['groups' => ['product:write']],
@@ -52,13 +53,13 @@ class Product
     private ?int $id = null;
 
     #[ORM\Column(length: 50, unique: true)]
-    #[Assert\NotBlank]
+    #[Assert\NotBlank(normalizer: 'trim')]
     #[Assert\Length(max: 50)]
     #[Groups(['product:read', 'product:write'])]
     private ?string $sku = null;
 
     #[ORM\Column(length: 255)]
-    #[Assert\NotBlank]
+    #[Assert\NotBlank(normalizer: 'trim')]
     #[Assert\Length(max: 255)]
     #[Groups(['product:read', 'product:write'])]
     private ?string $name = null;
@@ -70,7 +71,7 @@ class Product
 
     #[ORM\Column(type: Types::DECIMAL, precision: 10, scale: 2)]
     #[Assert\NotBlank]
-    #[Assert\Regex(pattern: '/^\d{1,8}(\.\d{1,2})?$/')]
+    #[Assert\Regex(pattern: '/^\d{1,8}(\.\d{1,2})?\z/')]
     #[Groups(['product:read', 'product:write'])]
     private ?string $price = null;
 
@@ -82,6 +83,7 @@ class Product
     #[ORM\Column]
     #[Assert\NotNull]
     #[Assert\PositiveOrZero]
+    #[Assert\LessThanOrEqual(2147483647)]
     #[Groups(['product:read', 'product:write'])]
     private int $alertThreshold = 0;
 
@@ -184,6 +186,10 @@ class Product
         };
         if ($target < 0) {
             throw new InsufficientStockException(\sprintf('Stock insuffisant pour "%s" : %d disponible(s), %d demandé(s).', $this->sku, $this->quantity, $quantity));
+        }
+        // the column is a Postgres integer
+        if ($target > 2147483647) {
+            throw new StockLimitExceededException(\sprintf('Stock maximal dépassé pour "%s" : le stock ne peut pas dépasser 2147483647.', $this->sku));
         }
         $delta = $target - $this->quantity;
         $this->quantity = $target;

@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Entity;
 use App\Entity\Product;
 use App\Enum\MovementType;
 use App\Exception\InsufficientStockException;
+use App\Exception\StockLimitExceededException;
 use PHPUnit\Framework\TestCase;
 
 final class ProductTest extends TestCase
@@ -78,5 +79,36 @@ final class ProductTest extends TestCase
     {
         self::assertSame(0, $this->product->applyMovement(MovementType::ADJUSTMENT, 10));
         self::assertSame(10, $this->product->getQuantity());
+    }
+
+    public function testInBeyondIntegerLimitThrows(): void
+    {
+        $this->expectException(StockLimitExceededException::class);
+
+        $this->product->applyMovement(MovementType::IN, 2147483640);
+    }
+
+    public function testAdjustmentBeyondIntegerLimitThrows(): void
+    {
+        $this->expectException(StockLimitExceededException::class);
+
+        $this->product->applyMovement(MovementType::ADJUSTMENT, 2147483648);
+    }
+
+    public function testStockLimitExceededLeavesQuantityUnchanged(): void
+    {
+        try {
+            $this->product->applyMovement(MovementType::IN, 2147483640);
+            self::fail('StockLimitExceededException expected');
+        } catch (StockLimitExceededException) {
+        }
+
+        self::assertSame(10, $this->product->getQuantity());
+    }
+
+    public function testAdjustmentToIntegerLimitIsAllowed(): void
+    {
+        self::assertSame(2147483637, $this->product->applyMovement(MovementType::ADJUSTMENT, 2147483647));
+        self::assertSame(2147483647, $this->product->getQuantity());
     }
 }

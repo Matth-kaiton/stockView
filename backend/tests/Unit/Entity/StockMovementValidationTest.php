@@ -68,6 +68,18 @@ final class StockMovementValidationTest extends TestCase
         self::assertContains('product', $this->paths($violations));
     }
 
+    public function testQuantityAboveIntegerLimitIsInvalid(): void
+    {
+        $violations = $this->validate($this->movement(MovementType::IN, 2147483648));
+
+        self::assertContains('quantity', $this->paths($violations));
+    }
+
+    public function testQuantityAtIntegerLimitIsValid(): void
+    {
+        self::assertCount(0, $this->validate($this->movement(MovementType::IN, 2147483647)));
+    }
+
     private function movement(MovementType $type, int $quantity, ?string $reason = null, bool $archived = false): StockMovement
     {
         $product = (new Product())

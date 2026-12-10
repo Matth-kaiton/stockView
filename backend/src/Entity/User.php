@@ -20,7 +20,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[ORM\UniqueConstraint(name: 'UNIQ_IDENTIFIER_EMAIL', fields: ['email'])]
 #[UniqueEntity(fields: ['email'])]
 #[ApiResource(
-    operations: [new Get(), new GetCollection()],
+    operations: [new Get(requirements: ['id' => '\d{1,9}']), new GetCollection()],
     normalizationContext: ['groups' => ['user:read']],
     security: "is_granted('ROLE_ADMIN')",
 )]

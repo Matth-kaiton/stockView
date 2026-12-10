@@ -20,12 +20,13 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 #[ORM\Entity(repositoryClass: StockMovementRepository::class)]
 #[ApiResource(
     operations: [
-        new Get(),
+        new Get(requirements: ['id' => '\d{1,9}']),
         new GetCollection(),
         new Post(processor: StockMovementProcessor::class),
         new GetCollection(
             uriTemplate: '/products/{productId}/stock_movements',
             uriVariables: ['productId' => new Link(fromClass: Product::class, toProperty: 'product')],
+            requirements: ['productId' => '\d{1,9}'],
         ),
     ],
     normalizationContext: ['groups' => ['movement:read']],
@@ -53,6 +54,7 @@ class StockMovement
 
     #[ORM\Column]
     #[Assert\PositiveOrZero]
+    #[Assert\LessThanOrEqual(2147483647)]
     #[Groups(['movement:read', 'movement:write'])]
     private int $quantity = 0;
 

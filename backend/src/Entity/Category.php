@@ -19,10 +19,10 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[UniqueEntity(fields: ['name'], message: 'Cette catégorie existe déjà.')]
 #[ApiResource(
     operations: [
-        new Get(),
+        new Get(requirements: ['id' => '\d{1,9}']),
         new GetCollection(),
         new Post(security: "is_granted('ROLE_ADMIN')"),
-        new Patch(security: "is_granted('ROLE_ADMIN')"),
+        new Patch(security: "is_granted('ROLE_ADMIN')", requirements: ['id' => '\d{1,9}']),
     ],
     normalizationContext: ['groups' => ['category:read']],
     denormalizationContext: ['groups' => ['category:write']],
