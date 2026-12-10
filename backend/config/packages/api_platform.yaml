@@ -18,3 +18,4 @@ api_platform:
         Doctrine\ORM\OptimisticLockException: 409
         Doctrine\DBAL\Exception\UniqueConstraintViolationException: 422
         App\Exception\InsufficientStockException: 422
+        App\Exception\ProductHasMovementsException: 409

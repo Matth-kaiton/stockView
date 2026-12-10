@@ -62,6 +62,7 @@ Format JSON-LD : une collection renvoie ses éléments dans `member` et leur nom
 - Le stock d'un produit (`quantity`) est en lecture seule : il ne change que par un mouvement.
 - Mouvement (`POST /api/stock_movements` avec `product`, `type`, `quantity`, `reason`) : `IN` ajoute, `OUT` retire, `ADJUSTMENT` fixe le stock à `quantity`. Le serveur renseigne `user` (l'appelant) et `delta` (variation réelle du stock).
 - Réponses `422` : stock insuffisant pour une sortie, quantité négative (ou nulle pour `IN`/`OUT`), motif manquant pour un ajustement, produit archivé. `403` : ajustement par un non-admin (la validation passe avant : un ajustement invalide répond `422` même à un non-admin).
+- Réponse `409` : suppression d'un produit qui a des mouvements de stock (l'archiver à la place). Un produit sans mouvement reste supprimable par un admin.
 - Le prix est une chaîne décimale à deux chiffres après la virgule au plus (`"12.50"`).
 
 ## Commandes backend

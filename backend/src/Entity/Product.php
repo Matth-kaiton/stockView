@@ -15,6 +15,7 @@ use ApiPlatform\Metadata\QueryParameter;
 use App\Enum\MovementType;
 use App\Exception\InsufficientStockException;
 use App\Repository\ProductRepository;
+use App\State\ProductDeleteProcessor;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
@@ -37,7 +38,7 @@ use Symfony\Component\Validator\Constraints as Assert;
         ]),
         new Post(security: "is_granted('ROLE_ADMIN')"),
         new Patch(security: "is_granted('ROLE_ADMIN')"),
-        new Delete(security: "is_granted('ROLE_ADMIN')"),
+        new Delete(security: "is_granted('ROLE_ADMIN')", processor: ProductDeleteProcessor::class),
     ],
     normalizationContext: ['groups' => ['product:read']],
     denormalizationContext: ['groups' => ['product:write']],
