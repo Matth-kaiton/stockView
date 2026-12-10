@@ -72,6 +72,7 @@ Ouvrir http://localhost:5173 et se connecter avec un compte de test (`admin@test
 - `/products` : liste des produits (SKU, nom, catégorie, quantité). Stock à 0 en rouge, sous le seuil d'alerte en orange. Les archivés sont masqués ; la case « Afficher les archivés » les montre. Seule la 1re page (30 produits) est chargée.
 - `/products/{id}` : détail du produit, historique des 30 derniers mouvements (date, type et variation, motif, utilisateur) et formulaire de mouvement : entrée ou sortie pour tous, ajustement (quantité réelle, motif obligatoire) pour l'admin. Masqué pour un produit archivé.
 - L'admin voit en plus les liens « Nouveau produit », « Catégories » et « Modifier ».
+- Pages admin (un user est renvoyé vers `/products`) : `/products/new` et `/products/{id}/edit` (formulaire produit, sans quantité : le stock ne change que par mouvement ; décocher « Archivé » désarchive), `/categories` (liste, ajout, renommage ; pas de suppression). Les 30 premières catégories seulement sont chargées.
 
 ## Commandes backend
 
