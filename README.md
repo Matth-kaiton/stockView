@@ -4,14 +4,14 @@
 
 Application de gestion de stock : produits rangés par catégorie, stock modifié uniquement par des mouvements (entrée, sortie, ajustement d'inventaire) avec leur historique, alertes de rupture et de stock bas. Deux rôles : un utilisateur qui consulte et saisit des entrées et sorties, un admin qui gère en plus le catalogue et les ajustements.
 
-Le projet est un **environnement de développement local** entièrement dockerisé : une API Symfony/API Platform sécurisée par JWT, un front React et une base PostgreSQL, lancés par une seule commande.
+Le projet est un **environnement de développement local** entièrement dockerisé : une API Symfony/API Platform sécurisée par JWT, un front React et une base PostgreSQL, lancés par une seule commande. Une image et un compose de **production** sont aussi fournis et testés en local (voir « Déploiement ») ; l'application n'est pas mise en ligne.
 
 ## Stack
 
 | Élément | Choix |
 |---|---|
 | Base | PostgreSQL 18 (`postgres:18-alpine`), Adminer (`adminer:6.3.1`) |
-| Backend | PHP 8.5 sur FrankenPHP (`dunglas/frankenphp:1-php8.5`, Caddy et PHP dans un seul process), Symfony 8.2, API Platform 5, Doctrine ORM 3, LexikJWTAuthenticationBundle, NelmioCorsBundle, PHPUnit 13 |
+| Backend | PHP 8.5 sur FrankenPHP (`dunglas/frankenphp:1-php8.5`, Caddy et PHP dans un seul process), Symfony 8.2, API Platform 5, Doctrine ORM 3, LexikJWTAuthenticationBundle, PHPUnit 13 |
 | Frontend | Node 24 (`node:24-alpine`), Vite, React 19, TypeScript strict, react-router, TanStack Query, `fetch` natif, oxlint |
 | Format d'API | JSON-LD (Hydra) |
 
@@ -21,6 +21,7 @@ Choix principaux :
 - **Fichiers à votre nom** : les conteneurs `backend` et `frontend` tournent avec l'uid/gid de l'hôte (1000 par défaut), donc `vendor/`, `node_modules/`, `var/`, les clés JWT et les fichiers générés n'appartiennent jamais à root.
 - **Démarrage automatique** : le backend attend que la base soit prête, installe les dépendances, génère les clés JWT, applique les migrations et charge les données de démo si besoin. Le front lance `npm ci` puis Vite.
 - **Base isolée** : PostgreSQL n'est pas publié sur l'hôte et vit sur un réseau Docker interne que seuls le backend et Adminer rejoignent.
+- **Front et back dans le même dépôt, par simplicité** : un `git clone` puis `docker compose up` suffisent pour tout tester (notamment pour un recruteur). En contexte réel, ils seraient dans deux dépôts séparés, avec des cycles de version et de déploiement indépendants ; l'image de prod récupérerait alors le build du front comme artefact au lieu de le construire elle-même.
 - **Stock cohérent** : un mouvement et la mise à jour du stock sont enregistrés dans la même transaction.
 
 ## Prérequis
@@ -45,7 +46,7 @@ Aucun `.env` n'est nécessaire : compose a des valeurs de dev par défaut (`POST
 
 Changer `POSTGRES_*` après la première initialisation de la base exige `docker compose down -v`, qui **supprime les données**.
 
-L'URL de l'API utilisée par le front est dans `frontend/.env` (`VITE_API_URL`).
+Le front appelle l'API en relatif (`VITE_API_URL=/api` dans `frontend/.env`) : le serveur Vite relaie `/api` vers le conteneur `backend` (`server.proxy` dans `frontend/vite.config.ts`). Le navigateur ne parle qu'à `localhost:5173` : pas de CORS (le backend n'en envoie aucun en-tête), et le cookie JWT peut être `SameSite=Strict`.
 
 ## URLs
 
@@ -60,7 +61,7 @@ Les ports ne sont publiés que sur `127.0.0.1`.
 
 ## Identifiants de test et droits
 
-Comptes créés par les fixtures (les seuls de l'application) :
+Comptes créés par les fixtures, en dev uniquement (en prod, aucun compte n'existe : voir `app:create-admin` dans « Déploiement ») :
 
 | Email | Mot de passe | Rôle |
 |---|---|---|
@@ -74,7 +75,7 @@ Les droits sont appliqués par l'API ; le front ne fait que masquer ce qui n'est
 
 ## Authentification
 
-L'API est protégée par JWT. Seules la documentation (`/api`, `/api/docs*`) et la connexion sont publiques ; sans token, les autres routes `/api/*` répondent `401`.
+L'API est protégée par JWT. Seules la documentation (`/api`, `/api/docs*`, en dev uniquement : désactivée en prod) et la connexion sont publiques ; sans token, les autres routes `/api/*` répondent `401`.
 
 ```sh
 curl -X POST http://localhost:8000/api/login \
@@ -83,9 +84,20 @@ curl -X POST http://localhost:8000/api/login \
 # → {"token":"..."}
 ```
 
-Le token (valable 1 h) s'envoie dans l'en-tête `Authorization: Bearer <token>`. Dans Swagger UI, bouton **Authorize** : collez le token seul, Swagger ajoute lui-même le préfixe `Bearer`.
+Le token (valable 1 h) s'envoie dans l'en-tête `Authorization: Bearer <token>` (curl, scripts). Dans Swagger UI, bouton **Authorize** : collez le token seul, Swagger ajoute lui-même le préfixe `Bearer`.
 
 Après 5 tentatives de connexion ratées en une minute pour un même email depuis une même IP (25 par IP tous emails confondus), `/api/login` répond `401` avec `"Too many failed login attempts, please try again in 1 minute."`, même avec le bon mot de passe ; en dev, `docker compose exec backend php bin/console cache:pool:clear cache.rate_limiter` lève le blocage.
+
+La connexion pose aussi le token dans un cookie `BEARER` (`HttpOnly; Secure; SameSite=Strict`, 1 h), accepté par l'API au même titre que l'en-tête : c'est ce qu'utilise le front, qui ne stocke ni ne lit le token. En dev, les cookies ne dépendent pas du port : un login dans Swagger sur `:8000` connecte aussi le front sur `:5173` (même cookie `BEARER` pour `localhost`).
+
+- `GET /api/me` (authentifié) → `{"email": "...", "roles": [...]}` de l'utilisateur courant, lu en base.
+- `POST /api/logout` → `204` et cookie `BEARER` expiré. Le token lui-même n'est pas révoqué : une copie reste valable jusqu'à son expiration.
+
+```sh
+curl -c jar -H 'Content-Type: application/json' -d '{"email":"admin@test.fr","password":"admin"}' http://localhost:5173/api/login
+curl -b jar http://localhost:5173/api/me
+curl -b jar -c jar -X POST http://localhost:5173/api/logout
+```
 
 ## API
 
@@ -123,7 +135,9 @@ Format JSON-LD : une collection renvoie ses éléments dans `member` et leur nom
 
 ## Utiliser le front
 
-Ouvrir http://localhost:5173 et se connecter avec un compte de test. Sans token, toute page renvoie vers `/login`. Le bouton « Déconnexion », en haut de chaque page, efface le token et ramène au login.
+Ouvrir http://localhost:5173 et se connecter avec un compte de test. La session tient dans le cookie `BEARER` (voir « Authentification ») ; le front connaît l'utilisateur et ses rôles par `GET /api/me`. Sans session valide, toute page renvoie vers `/login`, et une réponse `401` de l'API aussi. Le bouton « Déconnexion », en haut de chaque page, appelle `POST /api/logout` (cookie supprimé) et ramène au login.
+
+Safari peut refuser le cookie `Secure` sur `http://localhost` : en dev, utiliser Chrome ou Firefox.
 
 - `/products` : liste des produits (SKU, nom, catégorie, quantité) avec les couleurs d'alerte. Les archivés sont masqués ; la case « Afficher les archivés » les montre.
 - `/products/{id}` : détail du produit, historique des 30 derniers mouvements (date, type et variation, motif, utilisateur) et formulaire de mouvement : entrée ou sortie pour tous, ajustement (quantité réelle, motif obligatoire) pour l'admin. Masqué pour un produit archivé.
@@ -161,39 +175,102 @@ Si la stack tourne déjà, `docker compose exec backend <commande>` et `docker c
 docker compose run --rm --no-deps backend vendor/bin/phpunit
 ```
 
-Tests unitaires du backend (entités, validation, processors). Le front n'a pas de tests automatisés (choix du projet) : il est vérifié par `npm run build` (typage TypeScript) et `npm run lint`.
+Tests unitaires du backend (entités, validation, processors, contrôleur `/api/me` et `/api/logout`, commande `app:create-admin`). Le front n'a pas de tests automatisés (choix du projet) : il est vérifié par `npm run build` (typage TypeScript) et `npm run lint`.
 
 ## Limites connues
 
-- **Mode dev uniquement** : pas d'image ni de configuration de production (voir « Passage en production »).
+- **Prod testée en local seulement** : jamais mise en ligne ; ni CI/CD, ni registre d'images, ni supervision (voir « Déploiement »).
 - Dépôt cloné sous `/mnt/c` (WSL) : le HMR ne voit pas les modifications ; ajouter `server: { watch: { usePolling: true } }` dans `frontend/vite.config.ts`.
 - uid/gid autre que 1000 : voir « Configuration ».
 - Front sans pagination : la liste des produits, l'historique d'un produit et les catégories n'affichent que les 30 premiers éléments.
 - Pas de verrou sur les mouvements concurrents : deux mouvements simultanés sur un même produit peuvent se gêner (stock calculé sur une valeur périmée, ou `500` au-delà de la borne de quantité).
 - `GET /api/products/{id}/stock_movements` d'un produit inexistant répond `200` avec une liste vide au lieu de `404` ([S2](docs/securite.md)).
-- Mode debug actif : traces, chemins et SQL dans les réponses d'erreur ([S5](docs/securite.md)).
-- Secrets de dev versionnés (`JWT_PASSPHRASE` dans `backend/.env`, `APP_SECRET` dans `backend/.env.dev`) ([S6](docs/securite.md)).
-- L'application se connecte à PostgreSQL en superutilisateur ([S7](docs/securite.md)).
-- Adminer publié avec les identifiants par défaut `stock`/`stock` ([S8](docs/securite.md)).
-- Image backend de dev : `php.ini-development`, en-tête `X-Powered-By`, dépendances de dev ([S9](docs/securite.md)).
-- Documentation OpenAPI et Swagger UI publiques ([S10](docs/securite.md)).
-- Token JWT en `localStorage`, sans révocation avant son expiration (1 h) ([S15](docs/securite.md)).
-- CORS : toute origine `localhost` ou `127.0.0.1`, quel que soit le port ([S16](docs/securite.md)).
-- Serveur Vite : sources et source maps servies sur le port 5173 ([S18](docs/securite.md)).
+- En dev seulement (corrigé dans l'image de prod) : mode debug avec traces et SQL dans les erreurs, secrets de dev versionnés, connexion à PostgreSQL en superutilisateur, Adminer `stock`/`stock`, `php.ini-development` et `X-Powered-By`, Swagger public, sources Vite sur 5173 ([S5-S10, S18](docs/securite.md)).
+- Pas de révocation des JWT : « Déconnexion » supprime le cookie, mais un token copié reste valable jusqu'à son expiration (1 h).
+- Prod : secrets passés en variables d'environnement (lisibles par `docker inspect` sur l'hôte) ; pas de Docker secrets ni de coffre.
+- Prod : `JWT_PASSPHRASE` ne doit plus changer une fois les clés générées (sinon supprimer le volume `jwt` : tous les tokens en cours deviennent invalides).
 
 ## Passage en production
 
-Non réalisé à ce jour. Ce qui empêche la configuration de dev d'atteindre la prod, c'est la configuration et l'image de prod elles-mêmes, pas des fichiers différents selon les branches git.
+Préparé et testé en local (voir « Déploiement »), pas mis en ligne. Ce qui empêche la configuration de dev d'atteindre la prod, c'est la configuration et l'image de prod elles-mêmes, pas des fichiers différents selon les branches git.
 
-- [ ] `APP_ENV=prod` et `APP_DEBUG=0` fournis par l'environnement (plus de traces ni de SQL dans les erreurs).
-- [ ] Secrets hors git : `APP_SECRET` et `JWT_PASSPHRASE` par variables d'environnement ou `secrets:set`, et une nouvelle paire de clés JWT.
-- [ ] Image backend de prod : code copié (pas monté), `composer install --no-dev`, `php.ini-production`, `.dockerignore` (ni `.env.local`, ni `*.pem`, ni `vendor/`, ni `var/`).
-- [ ] Fixtures jamais chargées (déjà garanti hors `APP_ENV=dev`).
-- [ ] Rôle PostgreSQL applicatif sans `SUPERUSER`, mot de passe non trivial.
-- [ ] Ni Adminer ni serveur Vite en prod (`profiles` ou `compose.override.yaml`) ; front construit et servi depuis `dist/`, sans source maps.
-- [ ] Documentation OpenAPI et Swagger UI désactivées.
-- [ ] CORS limité à l'origine exacte du front.
-- [ ] JWT en cookie `HttpOnly`, `Secure`, `SameSite` au lieu du `localStorage`.
+- [x] `APP_ENV=prod` et `APP_DEBUG=0` fournis par l'environnement (plus de traces ni de SQL dans les erreurs).
+- [x] Secrets hors git : `APP_SECRET` et `JWT_PASSPHRASE` par variables d'environnement ou `secrets:set`, et une nouvelle paire de clés JWT.
+- [x] Image backend de prod : code copié (pas monté), `composer install --no-dev`, `php.ini-production`, `.dockerignore` (ni `.env.local`, ni `*.pem`, ni `vendor/`, ni `var/`).
+- [x] Fixtures jamais chargées (déjà garanti hors `APP_ENV=dev`).
+- [x] Rôle PostgreSQL applicatif sans `SUPERUSER`, mot de passe non trivial.
+- [x] Ni Adminer ni serveur Vite en prod (`compose.prod.yaml` séparé) ; front construit et servi depuis `dist/`, sans source maps.
+- [x] Documentation OpenAPI et Swagger UI désactivées.
+- [x] CORS limité à l'origine exacte du front (plus de CORS : front et API sur la même origine).
+- [x] JWT en cookie `HttpOnly`, `Secure`, `SameSite` au lieu du `localStorage`.
+
+## Déploiement
+
+Production générique pour tout hôte Linux avec Docker (VPS OVH, Scaleway, AWS EC2…) : `compose.prod.yaml` (projet `stockview-prod`, séparé de la stack de dev) et l'image `docker/prod/Dockerfile`.
+
+```
+https://<SERVER_NAME>
+  FrankenPHP (Caddy, HTTPS automatique : Let's Encrypt en ligne, CA interne sur localhost)
+  ├── /api/*  → Symfony (APP_ENV=prod, APP_DEBUG=0)
+  └── /*      → front buildé (dist/), repli sur index.html pour les routes React
+  PostgreSQL : réseau interne, rôle applicatif non superutilisateur, volume nommé
+```
+
+- **Image** (multi-stage) : front construit par Node (sans source maps), dépendances par Composer (`--no-dev --classmap-authoritative`), image finale FrankenPHP avec `php.ini-production` (`expose_php=Off`), code copié, cache Symfony chauffé, utilisateur `app` non root ; ni Composer, ni tests, ni fixtures, ni `.env.dev` dans l'image (`.dockerignore`).
+- **Caddy** (`docker/prod/Caddyfile`) : `/api*` vers Symfony, le reste vers `dist/` ; en-tête `Server` retiré ; HTTP redirigé vers HTTPS (`308`) ; en-têtes de sécurité sur tout le site (`Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, `Content-Security-Policy` sans `unsafe-inline` : ni script ni style inline dans le front).
+- **Démarrage** (`docker/prod/entrypoint.sh`) : clés JWT générées si absentes (volume `jwt`, `600`/`644`) puis migrations ; ni `composer install` ni fixtures.
+- **Base** : à la création du volume, `docker/prod/postgres/init-app-role.sh` crée le rôle `APP_DB_USER` (sans `SUPERUSER`), propriétaire de la base ; l'application se connecte avec ce rôle. Le superutilisateur `POSTGRES_USER` ne sert qu'à l'administration. `APP_DB_USER`/`APP_DB_PASSWORD` sont figés à la création du volume : pour changer le mot de passe, `ALTER ROLE <rôle> PASSWORD '…'` dans la base (en `POSTGRES_USER`), puis mettre à jour `.env.prod` et relancer.
+- **Secrets** : dans `.env.prod` (non versionné), modèle `.env.prod.example`. Aucune valeur par défaut : compose refuse de démarrer si une variable manque. Chaque commande passe donc `--env-file .env.prod`.
+- Pas d'Adminer, pas de Vite, pas de documentation OpenAPI ni de Swagger UI (`/api`, `/api/docs` → `404`).
+- **Reverse proxy** : derrière un reverse proxy ou un load balancer, définir `SYMFONY_TRUSTED_PROXIES` (IP du proxy) dans l'`environment` du service `app` de `compose.prod.yaml`, sinon le throttling du login voit toutes les requêtes venir d'une seule IP.
+
+### Tester la prod en local
+
+Les ports 80 et 443 de la machine doivent être libres ; la stack de dev peut tourner en même temps.
+
+```sh
+cp .env.prod.example .env.prod
+# SERVER_NAME=localhost, et chaque secret remplacé par la sortie de : openssl rand -hex 32
+docker compose -f compose.prod.yaml --env-file .env.prod up -d --build
+printf '%s\n' 'MotDePasseAdmin' | docker compose -f compose.prod.yaml --env-file .env.prod exec -T app php bin/console app:create-admin admin@prod.test --password-stdin
+curl -k https://localhost/                     # front (certificat de la CA interne de Caddy : -k)
+curl -k -c jar -H 'Content-Type: application/json' -d '{"email":"admin@prod.test","password":"MotDePasseAdmin"}' https://localhost/api/login
+curl -k -b jar https://localhost/api/me
+docker compose -f compose.prod.yaml --env-file .env.prod down -v   # supprime la base de test
+```
+
+Le navigateur affiche un avertissement de certificat sur `https://localhost` (CA interne non installée) : l'accepter pour tester.
+
+### Sur un VPS
+
+1. Serveur Linux avec Docker et Compose v2 ; ports 80 et 443 (TCP, et UDP pour HTTP/3) ouverts ; un enregistrement DNS du domaine vers l'IP du serveur.
+2. `git clone` du dépôt, puis déposer `.env.prod` (`SERVER_NAME=` le domaine, secrets générés par `openssl rand -hex 32`, droits `600`).
+3. `docker compose -f compose.prod.yaml --env-file .env.prod up -d --build` : Caddy obtient le certificat Let's Encrypt au premier démarrage.
+4. Créer le premier administrateur (mot de passe demandé sans écho) :
+   `docker compose -f compose.prod.yaml --env-file .env.prod exec app php bin/console app:create-admin admin@exemple.fr`
+   La commande met l'email en minuscules, refuse un email déjà utilisé (quelle que soit la casse) et un mot de passe de moins de 12 caractères (espaces de début et de fin retirés). Les autres comptes n'ont pas d'interface de création (hors périmètre).
+
+```sh
+# logs
+docker compose -f compose.prod.yaml --env-file .env.prod logs -f app
+# mise à jour : migrations appliquées au redémarrage
+git pull && docker compose -f compose.prod.yaml --env-file .env.prod up -d --build
+# retour arrière : revenir au commit précédent puis reconstruire
+git checkout <commit> && docker compose -f compose.prod.yaml --env-file .env.prod up -d --build
+```
+
+Le retour arrière ne défait pas une migration déjà appliquée : faire une sauvegarde avant chaque mise à jour, et la restaurer si la nouvelle version a modifié le schéma.
+
+### Sauvegarde et restauration
+
+```sh
+# sauvegarde (à faire avant chaque mise à jour, et régulièrement par cron)
+docker compose -f compose.prod.yaml --env-file .env.prod exec -T database sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists' > backup.sql
+# restauration (remplace les tables existantes)
+docker compose -f compose.prod.yaml --env-file .env.prod exec -T database sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < backup.sql
+```
+
+`backup.sql` contient les hash des mots de passe : le stocker hors du serveur, avec des droits restreints. Les volumes `jwt` (clés) et `caddy_data` (certificats) se recréent seuls.
 
 ## Sécurité
 
