@@ -7,11 +7,10 @@ Docker avec Compose. Rien d'autre : PHP, Composer et la base tournent dans des c
 ## Lancer le projet
 
 ```sh
-docker compose run --rm --no-deps backend composer install  # disparaît à la tâche 7 (installation automatique au démarrage)
-docker compose run --rm backend php bin/console doctrine:migrations:migrate -n  # automatique à la tâche 7
-docker compose run --rm backend php bin/console doctrine:fixtures:load -n  # automatique à la tâche 7, ATTENTION : vide la base
 docker compose up --build
 ```
+
+Au démarrage, le backend installe les dépendances Composer, génère les clés JWT si elles manquent, applique les migrations et charge les données de démo (2 comptes, 4 catégories, 30 produits avec leurs mouvements) **seulement si la base ne contient aucun utilisateur** : un redémarrage ne touche pas aux données. Pour repartir de zéro : `docker compose down -v` (supprime la base), puis `docker compose up --build`.
 
 Aucun `.env` n'est nécessaire : compose a des valeurs de dev par défaut. Pour les surcharger (identifiants Postgres, `UID`/`GID` si votre utilisateur n'est pas 1000), copiez `.env.example` en `.env`. Changer `POSTGRES_*` après la première initialisation de la base exige `docker compose down -v`.
 
@@ -43,7 +42,7 @@ Comptes de test, créés par les fixtures :
 
 Le token s'envoie dans l'en-tête `Authorization: Bearer <token>`. Dans Swagger UI, bouton **Authorize** : collez le token seul, Swagger ajoute lui-même le préfixe `Bearer`.
 
-Les clés de signature (`backend/config/jwt/*.pem`) ne sont pas versionnées. Pour les générer : `docker compose run --rm --no-deps backend php bin/console lexik:jwt:generate-keypair --skip-if-exists`.
+Les clés de signature (`backend/config/jwt/*.pem`) ne sont pas versionnées ; le démarrage du backend les génère si elles manquent.
 
 ## Ressources de l'API
 
@@ -73,6 +72,7 @@ Toujours via le conteneur, depuis la racine du dépôt :
 docker compose run --rm backend php bin/console <commande>   # avec la base
 docker compose run --rm --no-deps backend composer <commande>  # sans la base
 docker compose run --rm --no-deps backend vendor/bin/phpunit
+docker compose run --rm backend php bin/console doctrine:fixtures:load -n  # recharge les données de démo : VIDE d'abord toutes les tables
 ```
 
 Si la stack tourne déjà, `docker compose exec backend <commande>` fonctionne aussi.

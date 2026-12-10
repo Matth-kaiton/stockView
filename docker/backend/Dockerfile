@@ -7,3 +7,7 @@ RUN install-php-extensions pdo_pgsql intl zip \
  && chown -R app:app /app /data/caddy /config/caddy
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 USER app
+COPY --chmod=755 entrypoint.sh /usr/local/bin/app-entrypoint
+ENTRYPOINT ["app-entrypoint"]
+# Redéclarer ENTRYPOINT efface le CMD hérité de l'image de base
+CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile", "--adapter", "caddyfile"]
