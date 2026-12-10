@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use ApiPlatform\Doctrine\Orm\Filter\ExactFilter;
+use ApiPlatform\Doctrine\Orm\Filter\PartialSearchFilter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -29,14 +30,37 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[ApiResource(
     operations: [
         new Get(requirements: ['id' => '\d{1,9}']),
-        new GetCollection(parameters: [
-            'archived' => new QueryParameter(
-                filter: new ExactFilter(),
-                schema: ['type' => 'boolean'],
-                castToArray: false,
-                castToNativeType: true,
-            ),
-        ]),
+        new GetCollection(
+            order: ['sku' => 'ASC'],
+            paginationItemsPerPage: 20,
+            parameters: [
+                'archived' => new QueryParameter(
+                    filter: new ExactFilter(),
+                    schema: ['type' => 'boolean'],
+                    castToArray: false,
+                    castToNativeType: true,
+                ),
+                // nom et SKU : texte contenu, insensible à la casse (« disque » trouve « Disque 15 Go » et « Disque 150 Go »)
+                'name' => new QueryParameter(
+                    filter: new PartialSearchFilter(),
+                    schema: ['type' => 'string'],
+                    castToArray: false,
+                ),
+                'sku' => new QueryParameter(
+                    filter: new PartialSearchFilter(),
+                    schema: ['type' => 'string'],
+                    castToArray: false,
+                ),
+                // id(s) de catégorie : ?category=2 ou ?category[]=2&category[]=3
+                'category' => new QueryParameter(
+                    filter: new ExactFilter(),
+                    schema: ['type' => 'array', 'items' => ['type' => 'integer']],
+                    castToArray: true,
+                    // chaque id : entier de 1 à 9 chiffres, comme les id d'URL (sinon PostgreSQL répondrait 500)
+                    constraints: [new Assert\All([new Assert\NotBlank(), new Assert\Regex('/^[1-9]\d{0,8}\z/')])],
+                ),
+            ],
+        ),
         new Post(security: "is_granted('ROLE_ADMIN')"),
         new Patch(security: "is_granted('ROLE_ADMIN')", requirements: ['id' => '\d{1,9}']),
         new Delete(security: "is_granted('ROLE_ADMIN')", requirements: ['id' => '\d{1,9}'], processor: ProductDeleteProcessor::class),

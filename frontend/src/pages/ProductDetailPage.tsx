@@ -1,18 +1,20 @@
-import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLinkClickHandler, useParams } from 'react-router-dom'
+import { Alert, Button, Card, Descriptions, Flex, Skeleton, Tag, Typography } from 'antd'
+import { ArrowLeftOutlined, EditOutlined } from '@ant-design/icons'
 import { apiErrorMessage, apiFetch } from '../api/client'
 import { useIsAdmin } from '../auth'
-import { formatMovement, stockLevel } from '../stock'
-import type { Collection, MovementType, Product, StockMovement } from '../types'
+import StockBadge from '../components/molecules/StockBadge'
+import MovementForm, { type MovementValues } from '../components/organisms/MovementForm'
+import MovementHistory from '../components/organisms/MovementHistory'
+import type { Collection, Product, StockMovement } from '../types'
 
 export default function ProductDetailPage() {
   const { id } = useParams()
+  const editPath = `/products/${encodeURIComponent(id!)}/edit`
+  const goEdit = useLinkClickHandler<HTMLElement>(editPath)
   const queryClient = useQueryClient()
   const admin = useIsAdmin()
-  const [type, setType] = useState<MovementType>('IN')
-  const [quantity, setQuantity] = useState('')
-  const [reason, setReason] = useState('')
 
   const product = useQuery({ queryKey: ['product', id], queryFn: () => apiFetch<Product>(`/products/${encodeURIComponent(id!)}`) })
   // shortcut: seule la 1re page (30 mouvements les plus récents) est chargée ; paginer au-delà.
@@ -22,94 +24,63 @@ export default function ProductDetailPage() {
   })
 
   const mutation = useMutation({
-    mutationFn: (productIri: string) =>
+    mutationFn: ({ productIri, type, quantity, reason }: MovementValues & { productIri: string }) =>
       apiFetch('/stock_movements', {
         method: 'POST',
-        body: JSON.stringify({ product: productIri, type, quantity: Number(quantity), reason: reason || null }),
+        body: JSON.stringify({ product: productIri, type, quantity, reason: reason || null }),
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['product', id] })
       queryClient.invalidateQueries({ queryKey: ['movements', id] })
       queryClient.invalidateQueries({ queryKey: ['products'] })
-      setType('IN')
-      setQuantity('')
-      setReason('')
     },
   })
 
-  if (product.isPending) return <p>Chargement…</p>
-  if (product.error) return <p role="alert">{apiErrorMessage(product.error)}</p>
+  if (product.isPending) return <Skeleton active />
+  if (product.error) return <Alert type="error" showIcon title={apiErrorMessage(product.error)} />
   const p = product.data
-  const adjustment = type === 'ADJUSTMENT'
-
-  function onSubmit(e: FormEvent) {
-    e.preventDefault()
-    mutation.mutate(p['@id'])
-  }
 
   return (
-    <main>
-      <p><Link to="/products">← Produits</Link></p>
-      <h1>{p.name}</h1>
-      {admin && <p><Link to={`/products/${p.id}/edit`}>Modifier</Link></p>}
-      <dl>
-        <dt>SKU</dt><dd>{p.sku}</dd>
-        <dt>Description</dt><dd>{p.description}</dd>
-        <dt>Prix</dt><dd>{p.price} €</dd>
-        <dt>Catégorie</dt><dd>{p.category.name}</dd>
-        <dt>Quantité</dt><dd className={`stock-${stockLevel(p)}`}>{p.quantity}</dd>
-        <dt>Seuil d'alerte</dt><dd>{p.alertThreshold}</dd>
-        <dt>Statut</dt><dd>{p.archived ? 'Archivé' : 'Actif'}</dd>
-      </dl>
+    <Flex vertical gap="middle">
+      <Link to="/products"><ArrowLeftOutlined /> Produits</Link>
+      <Flex justify="space-between" align="center">
+        <Typography.Title level={1} className="page-title">{p.name}</Typography.Title>
+        {admin && <Button icon={<EditOutlined />} href={editPath} onClick={goEdit}>Modifier</Button>}
+      </Flex>
+      <Descriptions
+        bordered
+        column={{ xs: 1, md: 2 }}
+        items={[
+          { key: 'sku', label: 'SKU', children: p.sku },
+          { key: 'category', label: 'Catégorie', children: p.category.name },
+          { key: 'price', label: 'Prix', children: `${p.price} €` },
+          { key: 'quantity', label: 'Quantité', children: <StockBadge product={p} /> },
+          { key: 'threshold', label: "Seuil d'alerte", children: p.alertThreshold },
+          { key: 'status', label: 'Statut', children: p.archived ? <Tag>Archivé</Tag> : <Tag color="processing">Actif</Tag> },
+          { key: 'description', label: 'Description', children: p.description, span: 'filled' },
+        ]}
+      />
 
-      <h2>Mouvement de stock</h2>
-      {p.archived ? (
-        <p>Produit archivé</p>
-      ) : (
-        <form onSubmit={onSubmit}>
-          <p>
-            <label htmlFor="type">Type</label>{' '}
-            <select id="type" value={type} onChange={(e) => setType(e.target.value as MovementType)}>
-              <option value="IN">Entrée</option>
-              <option value="OUT">Sortie</option>
-              {admin && <option value="ADJUSTMENT">Ajustement</option>}
-            </select>
-          </p>
-          <p>
-            <label htmlFor="quantity">{adjustment ? 'Quantité réelle' : 'Quantité'}</label>{' '}
-            <input id="quantity" type="number" min={adjustment ? 0 : 1} step={1} required value={quantity} onChange={(e) => setQuantity(e.target.value)} />
-          </p>
-          <p>
-            <label htmlFor="reason">Motif</label>{' '}
-            <input id="reason" required={adjustment} value={reason} onChange={(e) => setReason(e.target.value)} />
-          </p>
-          {mutation.error && <p role="alert" className="error">{apiErrorMessage(mutation.error)}</p>}
-          <button type="submit" disabled={mutation.isPending}>Enregistrer</button>
-        </form>
-      )}
+      <Card title="Mouvement de stock">
+        {p.archived ? (
+          <Alert type="info" showIcon title="Produit archivé" />
+        ) : (
+          <MovementForm
+            admin={admin}
+            onSubmit={(values) => mutation.mutateAsync({ ...values, productIri: p['@id'] })}
+            pending={mutation.isPending}
+            error={mutation.error}
+          />
+        )}
+      </Card>
 
-      <h2>Historique</h2>
-      {movements.isPending ? (
-        <p>Chargement…</p>
-      ) : movements.error ? (
-        <p role="alert">{apiErrorMessage(movements.error)}</p>
-      ) : (
-        <table>
-          <thead>
-            <tr><th>Date</th><th>Mouvement</th><th>Motif</th><th>Utilisateur</th></tr>
-          </thead>
-          <tbody>
-            {movements.data.member.map((m) => (
-              <tr key={m.id}>
-                <td>{new Date(m.createdAt).toLocaleString('fr-FR')}</td>
-                <td>{formatMovement(m)}</td>
-                <td>{m.reason}</td>
-                <td>{m.user.email}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </main>
+      <Card title="Historique">
+        {movements.error ? (
+          <Alert type="error" showIcon title={apiErrorMessage(movements.error)} />
+        ) : (
+          <MovementHistory movements={movements.data?.member} loading={movements.isPending} />
+        )}
+      </Card>
+    </Flex>
   )
 }

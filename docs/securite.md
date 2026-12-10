@@ -205,3 +205,15 @@ Date : 2026-12-10. Périmètre : stack de dev et prod locale (`compose.prod.yaml
 - **Image** : extension `zip` retirée (inutile sans Composer) ; `backend/src/DataFixtures` exclu par `.dockerignore` (identifiants de dev en dur, bundle absent en prod). `cache:warmup` au build et démarrage du conteneur vérifiés.
 
 Conclusion : aucun constat critique ni important ; correctifs du premier audit confirmés.
+
+## CSP et Ant Design (tâche 13)
+
+Date : 2026-12-10. Le front passe à Ant Design 6, dont le CSS-in-JS (`@ant-design/cssinjs`) crée des éléments `<style>` à l'exécution. La CSP `default-src 'self'` les bloque : sans changement, l'interface s'afficherait sans styles.
+
+| # | Constat | Gravité | Statut |
+|---|---|---|---|
+| N8 | CSP de prod : `style-src 'self' 'unsafe-inline'` pour les styles injectés par Ant Design | Info | Accepté (limite) |
+
+- **Pistes officielles examinées** (antd 6.7.3) : le mode `theme.zeroRuntime` avec `antd/dist/antd.css` (ou un CSS généré au build par `@ant-design/static-style-extract`) supprime les styles des composants à l'exécution, mais pas tout : `useCacheToken` de `@ant-design/cssinjs` injecte toujours un `<style>` avec les variables CSS du thème (`theme.ts`), et `@ant-design/icons` le sien. La CSP serait donc encore violée, et `antd.css` pèse 1 Mo. Autoriser ces `<style>` par empreinte (`'sha256-…'`) casserait à chaque changement de thème ou mise à jour d'antd ; un `nonce` demande un rendu serveur de `index.html` (servi ici en fichier statique).
+- **Choix** : `style-src 'self' 'unsafe-inline'` dans `docker/prod/Caddyfile`, le reste de la CSP inchangé. Les **scripts restent sans inline** (`script-src` hérite de `default-src 'self'`) : une injection HTML ne peut toujours pas exécuter de JavaScript. Le risque restant est l'injection de CSS (mise en forme trompeuse, fuite de données par sélecteurs CSS), faible ici : React échappe tout texte affiché et aucune donnée n'est rendue en HTML brut.
+- **Pour s'en passer** : rendre `index.html` côté serveur avec un `nonce` par requête (`ConfigProvider csp={{ nonce }}`), ou quitter le CSS-in-JS.

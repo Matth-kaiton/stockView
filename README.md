@@ -12,7 +12,7 @@ Le projet est un **environnement de développement local** entièrement dockeris
 |---|---|
 | Base | PostgreSQL 18 (`postgres:18-alpine`), Adminer (`adminer:6.3.1`) |
 | Backend | PHP 8.5 sur FrankenPHP (`dunglas/frankenphp:1-php8.5`, Caddy et PHP dans un seul process), Symfony 8.2, API Platform 5, Doctrine ORM 3, LexikJWTAuthenticationBundle, PHPUnit 13 |
-| Frontend | Node 24 (`node:24-alpine`), Vite, React 19, TypeScript strict, react-router, TanStack Query, `fetch` natif, oxlint |
+| Frontend | Node 24 (`node:24-alpine`), Vite, React 19, TypeScript strict, Ant Design 6 (`antd`, `@ant-design/icons`), react-router, TanStack Query, `fetch` natif, oxlint |
 | Format d'API | JSON-LD (Hydra) |
 
 Choix principaux :
@@ -36,7 +36,7 @@ cd stockView
 docker compose up --build
 ```
 
-Le premier démarrage prend quelques minutes : le backend installe les dépendances Composer, génère les clés JWT (`backend/config/jwt/*.pem`, non versionnées), crée le schéma et charge les données de démo (2 comptes, 4 catégories, 30 produits avec leurs mouvements) ; le front installe ses dépendances. Les démarrages suivants conservent les données : les fixtures ne sont chargées que si `APP_ENV` vaut `dev` **et** que la base ne contient aucun utilisateur.
+Le premier démarrage prend quelques minutes : le backend installe les dépendances Composer, génère les clés JWT (`backend/config/jwt/*.pem`, non versionnées), crée le schéma et charge les données de démo (2 comptes, 4 catégories, 30 fournitures de bureau réalistes avec leurs mouvements) ; le front installe ses dépendances. Les démarrages suivants conservent les données : les fixtures ne sont chargées que si `APP_ENV` vaut `dev` **et** que la base ne contient aucun utilisateur.
 
 Les dépendances sont resynchronisées à chaque `docker compose up` (`composer install`, `npm ci`) : rien à lancer après un `git pull`.
 
@@ -101,7 +101,7 @@ curl -b jar -c jar -X POST http://localhost:5173/api/logout
 
 ## API
 
-Format JSON-LD : une collection renvoie ses éléments dans `member` et leur nombre dans `totalItems` (30 éléments par page, paramètre `page`).
+Format JSON-LD : une collection renvoie ses éléments dans `member` et leur nombre dans `totalItems` (30 éléments par page, 20 pour les produits, paramètre `page` à partir de 1).
 
 | Ressource | Lecture (ROLE_USER) | Écriture |
 |---|---|---|
@@ -113,7 +113,11 @@ Format JSON-LD : une collection renvoie ses éléments dans `member` et leur nom
 
 - Une opération réservée à l'admin répond `403` à un simple utilisateur.
 - Modification en `PATCH` avec `Content-Type: application/merge-patch+json` ; création en `POST` avec `application/ld+json`.
-- La liste des produits se filtre sur l'archivage : `GET /api/products?archived=false` (ou `true`). Sans paramètre, elle renvoie tous les produits.
+- La liste des produits est triée par SKU croissant (ordre imposé) et paginée par 20. Filtres combinables :
+  - `archived=false` (ou `true`) ; sans paramètre, tous les produits ;
+  - `name` et `sku` : texte contenu dans le nom ou le SKU, insensible à la casse (`?name=logi` trouve « Logitech MX Master 3S », `?sku=sku-01` trouve SKU-010 à SKU-019) ;
+  - `category` : identifiant(s) numérique(s) de catégorie, une ou plusieurs (`?category=2`, `?category[]=2&category[]=3`) ;
+  - `page` : numéro de page (`400` si inférieur à 1). Un identifiant de `category` vide, non entier ou hors de 1 à 999999999, ou une valeur non booléenne pour `archived`, répond `422`.
 - Mouvement : `POST /api/stock_movements` avec `product` (IRI, ex. `/api/products/1`), `type`, `quantity`, `reason`. Le serveur renseigne `user` (l'appelant) et `delta` (variation réelle du stock) ; les valeurs envoyées pour ces champs sont ignorées.
 - Le prix est une chaîne décimale à deux chiffres après la virgule au plus (`"12.50"`).
 - Un identifiant d'URL non numérique ou de plus de 9 chiffres (`/api/products/63abc`) répond `404`.
@@ -135,14 +139,30 @@ Format JSON-LD : une collection renvoie ses éléments dans `member` et leur nom
 
 ## Utiliser le front
 
-Ouvrir http://localhost:5173 et se connecter avec un compte de test. La session tient dans le cookie `BEARER` (voir « Authentification ») ; le front connaît l'utilisateur et ses rôles par `GET /api/me`. Sans session valide, toute page renvoie vers `/login`, et une réponse `401` de l'API aussi. Le bouton « Déconnexion », en haut de chaque page, appelle `POST /api/logout` (cookie supprimé) et ramène au login.
+Ouvrir http://localhost:5173 et se connecter avec un compte de test. La session tient dans le cookie `BEARER` (voir « Authentification ») ; le front connaît l'utilisateur et ses rôles par `GET /api/me`. Sans session valide, toute page renvoie vers `/login`, et une réponse `401` de l'API aussi. Le bouton « Déconnexion », dans l'en-tête de chaque page (avec le menu et l'email de l'utilisateur), appelle `POST /api/logout` (cookie supprimé) et ramène au login.
 
 Safari peut refuser le cookie `Secure` sur `http://localhost` : en dev, utiliser Chrome ou Firefox.
 
-- `/products` : liste des produits (SKU, nom, catégorie, quantité) avec les couleurs d'alerte. Les archivés sont masqués ; la case « Afficher les archivés » les montre.
+- `/products` : liste des produits triée par SKU, paginée côté serveur (20 par page). Colonne Quantité : niveau (« rupture », « stock bas », « en stock ») à gauche, nombre à droite. Carte Filtres : deux champs de recherche, SKU puis Nom, appliqués à la validation (Entrée ou loupe) et qui gardent tous les produits dont le nom ou le SKU contient le texte (« logi » trouve les trois articles Logitech). Filtre Catégorie dans l'en-tête de colonne (plusieurs cases possibles), appliqué à la fermeture du menu, sans bouton de validation. Un filtre qui change ramène à la page 1. Les archivés sont masqués ; la case « Afficher les archivés » les montre. « Réinitialiser les filtres », dans la carte Filtres, retire tous les filtres d'un coup.
 - `/products/{id}` : détail du produit, historique des 30 derniers mouvements (date, type et variation, motif, utilisateur) et formulaire de mouvement : entrée ou sortie pour tous, ajustement (quantité réelle, motif obligatoire) pour l'admin. Masqué pour un produit archivé.
-- L'admin voit en plus les liens « Nouveau produit », « Catégories » et « Modifier ».
+- L'admin voit en plus « Catégories » dans le menu et les boutons « Nouveau produit » et « Modifier ».
+- Formulaires : une erreur de validation de l'API (`422`) s'affiche sous le champ concerné, les autres erreurs dans un bandeau.
 - Pages admin (un user est renvoyé vers `/products`) : `/products/new` et `/products/{id}/edit` (formulaire produit, sans quantité ; décocher « Archivé » désarchive), `/categories` (liste, ajout, renommage).
+
+### Organisation du front (Atomic Design adapté)
+
+Interface en [Ant Design 6](https://ant.design), rangée par niveaux dans `frontend/src/` :
+
+| Niveau | Où | Rôle |
+|---|---|---|
+| Atomes | `antd`, `@ant-design/icons` | `Button`, `Input`, `Tag`, `Table`… importés tels quels, jamais enveloppés |
+| Tokens | `theme.ts` | couleurs (primaire, `colorError` = rupture, `colorWarning` = sous le seuil), rayons, police ; couleurs choisies pour le contraste WCAG AA (texte ≥ 4.5:1, bordures de champ ≥ 3:1) ; passés au `ConfigProvider` (locale `fr_FR`) dans `main.tsx` |
+| Molécules | `components/molecules/` | petits assemblages propres à l'appli : `StockBadge` (niveau de stock libellé et coloré, puis la quantité) |
+| Organismes | `components/organisms/` | blocs d'écran : `LoginForm`, `ProductTable`, `ProductForm`, `MovementForm`, `MovementHistory`, `CategoryCreateForm`, `CategoryList`. Ils reçoivent données et callbacks en props, **sans appel API** |
+| Template | `components/templates/AppLayout.tsx` | mise en page des pages connectées : en-tête avec menu (Produits ; Catégories pour l'admin), utilisateur courant et « Déconnexion » |
+| Pages | `pages/` | chargement des données (TanStack Query), mutations, navigation ; assemblent les organismes |
+
+`formErrors.ts` place les violations `422` (`violations[].propertyPath`) sous le champ du même nom (`form.setFields`). `index.css` ne garde que la mise en page qu'antd ne couvre pas.
 
 ## Commandes de dev
 
@@ -182,7 +202,7 @@ Tests unitaires du backend (entités, validation, processors, contrôleur `/api/
 - **Prod testée en local seulement** : jamais mise en ligne ; ni CI/CD, ni registre d'images, ni supervision (voir « Déploiement »).
 - Dépôt cloné sous `/mnt/c` (WSL) : le HMR ne voit pas les modifications ; ajouter `server: { watch: { usePolling: true } }` dans `frontend/vite.config.ts`.
 - uid/gid autre que 1000 : voir « Configuration ».
-- Front sans pagination : la liste des produits, l'historique d'un produit et les catégories n'affichent que les 30 premiers éléments.
+- Front sans pagination pour l'historique d'un produit et les catégories (page Catégories, filtre Catégorie des produits) : seuls les 30 premiers éléments s'affichent (la liste des produits, elle, est paginée).
 - Pas de verrou sur les mouvements concurrents : deux mouvements simultanés sur un même produit peuvent se gêner (stock calculé sur une valeur périmée, ou `500` au-delà de la borne de quantité).
 - `GET /api/products/{id}/stock_movements` d'un produit inexistant répond `200` avec une liste vide au lieu de `404` ([S2](docs/securite.md)).
 - En dev seulement (corrigé dans l'image de prod) : mode debug avec traces et SQL dans les erreurs, secrets de dev versionnés, connexion à PostgreSQL en superutilisateur, Adminer `stock`/`stock`, `php.ini-development` et `X-Powered-By`, Swagger public, sources Vite sur 5173 ([S5-S10, S18](docs/securite.md)).
@@ -217,7 +237,7 @@ https://<SERVER_NAME>
 ```
 
 - **Image** (multi-stage) : front construit par Node (sans source maps), dépendances par Composer (`--no-dev --classmap-authoritative`), image finale FrankenPHP avec `php.ini-production` (`expose_php=Off`), code copié, cache Symfony chauffé, utilisateur `app` non root ; ni Composer, ni tests, ni fixtures, ni `.env.dev` dans l'image (`.dockerignore`).
-- **Caddy** (`docker/prod/Caddyfile`) : `/api*` vers Symfony, le reste vers `dist/` ; en-tête `Server` retiré ; HTTP redirigé vers HTTPS (`308`) ; en-têtes de sécurité sur tout le site (`Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, `Content-Security-Policy` sans `unsafe-inline` : ni script ni style inline dans le front).
+- **Caddy** (`docker/prod/Caddyfile`) : `/api*` vers Symfony, le reste vers `dist/` ; en-tête `Server` retiré ; HTTP redirigé vers HTTPS (`308`) ; en-têtes de sécurité sur tout le site (`Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, `Content-Security-Policy` : scripts `'self'` seulement, sans inline ; styles `'self' 'unsafe-inline'`, car Ant Design injecte ses styles à l'exécution, voir `docs/securite.md`).
 - **Démarrage** (`docker/prod/entrypoint.sh`) : clés JWT générées si absentes (volume `jwt`, `600`/`644`) puis migrations ; ni `composer install` ni fixtures.
 - **Base** : à la création du volume, `docker/prod/postgres/init-app-role.sh` crée le rôle `APP_DB_USER` (sans `SUPERUSER`), propriétaire de la base ; l'application se connecte avec ce rôle. Le superutilisateur `POSTGRES_USER` ne sert qu'à l'administration. `APP_DB_USER`/`APP_DB_PASSWORD` sont figés à la création du volume : pour changer le mot de passe, `ALTER ROLE <rôle> PASSWORD '…'` dans la base (en `POSTGRES_USER`), puis mettre à jour `.env.prod` et relancer.
 - **Secrets** : dans `.env.prod` (non versionné), modèle `.env.prod.example`. Aucune valeur par défaut : compose refuse de démarrer si une variable manque. Chaque commande passe donc `--env-file .env.prod`.

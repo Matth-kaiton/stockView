@@ -16,8 +16,9 @@ http://{$SERVER_NAME} {
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		Referrer-Policy same-origin
-		# pas de script ni de style inline dans le build Vite : pas besoin de 'unsafe-inline'
-		Content-Security-Policy "default-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		# scripts : 'self' seulement (aucun script inline). Styles : Ant Design injecte ses <style> à l'exécution
+		# (CSS-in-JS, variables du thème comprises même en zeroRuntime) d'où 'unsafe-inline', voir docs/securite.md
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 	}
 	encode zstd br gzip
 

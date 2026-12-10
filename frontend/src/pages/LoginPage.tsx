@@ -1,18 +1,17 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
+import { Card, Flex, Typography } from 'antd'
 import { ApiError, apiErrorMessage, apiFetch } from '../api/client'
+import LoginForm, { type Credentials } from '../components/organisms/LoginForm'
 
 export default function LoginPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
 
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault()
+  async function onSubmit({ email, password }: Credentials) {
     setError(null)
     setPending(true)
     try {
@@ -38,20 +37,11 @@ export default function LoginPage() {
   }
 
   return (
-    <main>
-      <h1>Connexion</h1>
-      <form onSubmit={onSubmit}>
-        <p>
-          <label htmlFor="email">Email</label>{' '}
-          <input id="email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
-        </p>
-        <p>
-          <label htmlFor="password">Mot de passe</label>{' '}
-          <input id="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-        </p>
-        {error && <p role="alert">{error}</p>}
-        <button type="submit" disabled={pending}>Se connecter</button>
-      </form>
-    </main>
+    <Flex justify="center" align="center" className="login-page">
+      <Card className="login-card">
+        <Typography.Title level={1}>Connexion</Typography.Title>
+        <LoginForm onSubmit={(v) => void onSubmit(v)} pending={pending} error={error} />
+      </Card>
+    </Flex>
   )
 }

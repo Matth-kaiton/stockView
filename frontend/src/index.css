@@ -1,4 +1,16 @@
-.stock-out { color: #b00020; }
-.stock-low { color: #c25e00; }
-/* messages d'erreur multilignes (classe plutôt que style inline : CSP sans 'unsafe-inline') */
+/* Mise en page du template AppLayout : ce qu'antd ne couvre pas. Des classes plutôt que du style inline (CSP). */
+.app-layout { min-height: 100vh; }
+.app-header { display: flex; align-items: center; gap: 24px; border-bottom: 1px solid #e5e7eb; }
+.app-brand.ant-typography { margin: 0; }
+.app-menu { flex: 1; min-width: 0; border-bottom: none; }
+.app-content { width: 100%; max-width: 1200px; margin: 0 auto; padding: 24px; }
+/* messages d'erreur multilignes */
 .error { white-space: pre-line; }
+.page-title.ant-typography { margin: 0; }
+.login-page { min-height: 100vh; padding: 24px; }
+.login-card { width: 100%; max-width: 400px; }
+/* quantités alignées en colonne */
+.quantity { font-variant-numeric: tabular-nums; }
+/* menu de filtre personnalisé du tableau (AutoComplete du nom) */
+.filter-dropdown { padding: 8px; }
+.search-input { width: 240px; }
