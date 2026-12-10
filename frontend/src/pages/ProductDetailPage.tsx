@@ -2,14 +2,14 @@ import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { apiErrorMessage, apiFetch } from '../api/client'
-import { isAdmin } from '../auth'
+import { useIsAdmin } from '../auth'
 import { formatMovement, stockLevel } from '../stock'
 import type { Collection, MovementType, Product, StockMovement } from '../types'
 
 export default function ProductDetailPage() {
   const { id } = useParams()
   const queryClient = useQueryClient()
-  const admin = isAdmin()
+  const admin = useIsAdmin()
   const [type, setType] = useState<MovementType>('IN')
   const [quantity, setQuantity] = useState('')
   const [reason, setReason] = useState('')
@@ -83,7 +83,7 @@ export default function ProductDetailPage() {
             <label htmlFor="reason">Motif</label>{' '}
             <input id="reason" required={adjustment} value={reason} onChange={(e) => setReason(e.target.value)} />
           </p>
-          {mutation.error && <p role="alert" style={{ whiteSpace: 'pre-line' }}>{apiErrorMessage(mutation.error)}</p>}
+          {mutation.error && <p role="alert" className="error">{apiErrorMessage(mutation.error)}</p>}
           <button type="submit" disabled={mutation.isPending}>Enregistrer</button>
         </form>
       )}

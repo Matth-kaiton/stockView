@@ -1,2 +1,4 @@
 .stock-out { color: #b00020; }
 .stock-low { color: #c25e00; }
+/* messages d'erreur multilignes (classe plutôt que style inline : CSP sans 'unsafe-inline') */
+.error { white-space: pre-line; }

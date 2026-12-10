@@ -57,7 +57,7 @@ export default function CategoriesPage() {
         <label htmlFor="new-category">Nouvelle catégorie</label>{' '}
         <input id="new-category" required value={name} onChange={(e) => setName(e.target.value)} />{' '}
         <button type="submit" disabled={create.isPending}>Ajouter</button>
-        {create.error && <p role="alert" style={{ whiteSpace: 'pre-line' }}>{apiErrorMessage(create.error)}</p>}
+        {create.error && <p role="alert" className="error">{apiErrorMessage(create.error)}</p>}
       </form>
 
       {categories.isPending ? (
@@ -74,7 +74,7 @@ export default function CategoriesPage() {
                   <input id={`category-${c.id}`} required value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />{' '}
                   <button type="submit" disabled={rename.isPending}>Enregistrer</button>{' '}
                   <button type="button" onClick={() => setEditing(null)}>Annuler</button>
-                  {rename.error && <p role="alert" style={{ whiteSpace: 'pre-line' }}>{apiErrorMessage(rename.error)}</p>}
+                  {rename.error && <p role="alert" className="error">{apiErrorMessage(rename.error)}</p>}
                 </form>
               ) : (
                 <>

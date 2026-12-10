@@ -39,7 +39,7 @@ services:
         condition: service_healthy
     networks: [default, db]
 
-  # pas de depends_on : c'est le navigateur qui appelle l'API
+  # pas de depends_on : le proxy Vite (/api -> backend:8000) ne résout backend qu'à la requête
   frontend:
     image: node:24-alpine
     user: "${UID:-1000}:${GID:-1000}"

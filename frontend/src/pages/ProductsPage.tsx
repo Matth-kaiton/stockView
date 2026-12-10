@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { apiErrorMessage, apiFetch } from '../api/client'
-import { isAdmin } from '../auth'
+import { useIsAdmin } from '../auth'
 import { stockLevel } from '../stock'
 import type { Collection, Product } from '../types'
 
@@ -15,6 +15,7 @@ function toParams(filters: ProductFilters): Record<string, string> {
 
 export default function ProductsPage() {
   const [filters, setFilters] = useState<ProductFilters>({ archived: false })
+  const admin = useIsAdmin()
   // shortcut: seule la 1re page (30 éléments par défaut) est chargée ; ajouter la pagination au-delà de 30 produits.
   const { data, isPending, error } = useQuery({
     queryKey: ['products', filters],
@@ -24,7 +25,7 @@ export default function ProductsPage() {
   return (
     <main>
       <h1>Produits</h1>
-      {isAdmin() && (
+      {admin && (
         <p>
           <Link to="/products/new">Nouveau produit</Link> · <Link to="/categories">Catégories</Link>
         </p>

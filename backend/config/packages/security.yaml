@@ -32,6 +32,10 @@ security:
                 password_path: password
                 success_handler: lexik_jwt_authentication.handler.authentication_success
                 failure_handler: lexik_jwt_authentication.handler.authentication_failure
+        # hors firewall : un cookie BEARER invalide ou expiré ne doit pas empêcher de l'effacer (204 toujours)
+        logout:
+            pattern: ^/api/logout$
+            security: false
         api:
             pattern: ^/api
             stateless: true

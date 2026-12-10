@@ -90,7 +90,7 @@ export default function ProductFormPage() {
             <input type="checkbox" name="archived" defaultChecked={p?.archived ?? false} /> Archivé
           </label>
         </p>
-        {mutation.error && <p role="alert" style={{ whiteSpace: 'pre-line' }}>{apiErrorMessage(mutation.error)}</p>}
+        {mutation.error && <p role="alert" className="error">{apiErrorMessage(mutation.error)}</p>}
         <button type="submit" disabled={mutation.isPending}>Enregistrer</button>
       </form>
     </main>

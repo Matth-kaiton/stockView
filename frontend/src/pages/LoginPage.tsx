@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, apiErrorMessage, apiFetch } from '../api/client'
-import { setToken } from '../auth'
 
 export default function LoginPage() {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -15,12 +16,13 @@ export default function LoginPage() {
     setError(null)
     setPending(true)
     try {
-      const { token } = await apiFetch<{ token: string }>('/login', {
+      await apiFetch('/login', {
         method: 'POST',
         body: JSON.stringify({ email, password }),
         headers: { 'Content-Type': 'application/json' },
       })
-      setToken(token)
+      // reset plutôt qu'invalidate : un /me en erreur (401) resté en cache renverrait aussitôt vers /login
+      await queryClient.resetQueries({ queryKey: ['me'] })
       navigate('/products')
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {

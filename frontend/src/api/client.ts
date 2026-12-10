@@ -1,5 +1,3 @@
-import { clearToken, getToken } from '../auth'
-
 export class ApiError extends Error {
   status: number
   body: unknown
@@ -15,14 +13,12 @@ export class ApiError extends Error {
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
   headers.set('Accept', 'application/ld+json')
-  const token = getToken()
-  if (token) headers.set('Authorization', `Bearer ${token}`)
   if (init.body != null && !headers.has('Content-Type')) headers.set('Content-Type', 'application/ld+json')
 
   const res = await fetch(import.meta.env.VITE_API_URL + path, { ...init, headers })
 
-  if (res.status === 401 && path !== '/login') {
-    clearToken()
+  // /login : identifiants refusés ; /me : RequireAuth gère la redirection
+  if (res.status === 401 && path !== '/login' && path !== '/me') {
     window.location.assign('/login')
   }
   if (!res.ok) {

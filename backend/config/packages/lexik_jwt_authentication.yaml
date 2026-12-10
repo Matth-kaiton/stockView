@@ -6,3 +6,11 @@ lexik_jwt_authentication:
         check_path: /api/login
         username_path: email
         password_path: password
+    # front : cookie HttpOnly (illisible par le JS) ; curl/Swagger : en-tête Authorization
+    token_extractors:
+        authorization_header: { enabled: true }
+        cookie: { enabled: true, name: BEARER }
+    set_cookies:
+        BEARER: { samesite: strict, path: /, secure: true, httpOnly: true }
+    # le token reste aussi dans le corps de la réponse de login (curl, scripts)
+    remove_token_from_body_when_cookies_used: false

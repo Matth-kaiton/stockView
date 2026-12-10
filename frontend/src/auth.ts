@@ -1,30 +1,20 @@
-const KEY = 'token'
+import { useQuery } from '@tanstack/react-query'
+import { apiFetch } from './api/client'
 
-export function getToken(): string | null {
-  return localStorage.getItem(KEY)
+export type Me = { email: string; roles: string[] }
+
+// Le JWT est dans un cookie HttpOnly, illisible ici : l'utilisateur courant vient de /api/me.
+export function useMe() {
+  return useQuery({ queryKey: ['me'], queryFn: () => apiFetch<Me>('/me') })
 }
 
-export function setToken(token: string): void {
-  localStorage.setItem(KEY, token)
+// Pour adapter l'UI seulement : l'API reste juge des droits.
+export function useIsAdmin(): boolean {
+  return useMe().data?.roles.includes('ROLE_ADMIN') ?? false
 }
 
-export function clearToken(): void {
-  localStorage.removeItem(KEY)
-}
-
-// Rôles lus dans le payload du JWT, pour adapter l'UI seulement : l'API reste juge des droits.
-export function getRoles(): string[] {
-  const token = getToken()
-  if (!token) return []
-  try {
-    const payload: unknown = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
-    const roles = (payload as { roles?: unknown }).roles
-    return Array.isArray(roles) ? roles.filter((r): r is string => typeof r === 'string') : []
-  } catch {
-    return []
-  }
-}
-
-export function isAdmin(): boolean {
-  return getRoles().includes('ROLE_ADMIN')
+export async function logout(): Promise<void> {
+  await apiFetch('/logout', { method: 'POST' }).catch(() => {})
+  // rechargement complet : vide aussi le cache react-query du compte précédent
+  window.location.assign('/login')
 }
