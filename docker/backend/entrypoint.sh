@@ -14,9 +14,13 @@ if [ "$1" = frankenphp ]; then
     case "$n" in
         ''|*[!0-9]*) echo "entrypoint: impossible de compter les utilisateurs (obtenu: '$n')" >&2; exit 1 ;;
     esac
+    # Fixtures (admin@test.fr / admin) seulement en dev ; APP_ENV résolu comme le fait Symfony (environnement, .env, .env.local).
+    app_env=$(php -r 'require "vendor/autoload.php"; (new Symfony\Component\Dotenv\Dotenv())->bootEnv(".env"); echo $_SERVER["APP_ENV"];')
     # Ne jamais recharger sur une base non vide : fixtures:load purge les tables.
-    if [ "$n" -eq 0 ]; then
+    if [ "$app_env" = dev ] && [ "$n" -eq 0 ]; then
         php bin/console doctrine:fixtures:load -n
+    elif [ "$n" -eq 0 ]; then
+        echo "entrypoint: base vide et APP_ENV=$app_env : aucune donnée de démo chargée, créez les comptes vous-même" >&2
     fi
 fi
 
