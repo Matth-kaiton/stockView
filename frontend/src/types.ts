@@ -25,7 +25,7 @@ export type StockMovement = {
   type: MovementType
   quantity: number
   delta: number
-  reason: string | null
+  reason?: string | null // absent de la réponse quand il est nul
   createdAt: string
   user: { email: string }
 }

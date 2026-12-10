@@ -65,6 +65,14 @@ Format JSON-LD : une collection renvoie ses éléments dans `member` et leur nom
 - Réponse `409` : suppression d'un produit qui a des mouvements de stock (l'archiver à la place). Un produit sans mouvement reste supprimable par un admin.
 - Le prix est une chaîne décimale à deux chiffres après la virgule au plus (`"12.50"`).
 
+## Utiliser le front
+
+Ouvrir http://localhost:5173 et se connecter avec un compte de test (`admin@test.fr`/`admin` ou `user@test.fr`/`user`). Sans token, toute page renvoie vers `/login`. Le bouton « Déconnexion », en haut de chaque page, efface le token et ramène au login.
+
+- `/products` : liste des produits (SKU, nom, catégorie, quantité). Stock à 0 en rouge, sous le seuil d'alerte en orange. Les archivés sont masqués ; la case « Afficher les archivés » les montre. Seule la 1re page (30 produits) est chargée.
+- `/products/{id}` : détail du produit, historique des 30 derniers mouvements (date, type et variation, motif, utilisateur) et formulaire de mouvement : entrée ou sortie pour tous, ajustement (quantité réelle, motif obligatoire) pour l'admin. Masqué pour un produit archivé.
+- L'admin voit en plus les liens « Nouveau produit », « Catégories » et « Modifier ».
+
 ## Commandes backend
 
 Toujours via le conteneur, depuis la racine du dépôt :
