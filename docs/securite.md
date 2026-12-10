@@ -10,20 +10,20 @@ Contexte : le projet est un **environnement de développement local** (ports pub
 
 | # | Constat | Gravité | Statut |
 |---|---|---|---|
-| S1 | Entier trop grand (quantité, seuil) → erreur 500 avec SQL, déclenchable par un `ROLE_USER` | Important | À corriger |
-| S2 | Id hors limites ou non numérique dans l'URL / un IRI → 500 ou 200 au lieu de 404 | Important | À corriger |
-| S3 | Fixtures (compte `admin@test.fr` / `admin`) chargées sur toute base vide, quel que soit l'environnement | Critique en prod | À corriger |
-| S4 | Aucune limitation des tentatives sur `/api/login` (force brute) | Important en prod | À décider |
+| S1 | Entier trop grand (quantité, seuil) → erreur 500 avec SQL, déclenchable par un `ROLE_USER` | Important | Corrigé |
+| S2 | Id hors limites ou non numérique dans l'URL / un IRI → 500 ou 200 au lieu de 404 | Important | Corrigé (sauf sous-ressource d'un produit inexistant : 200 vide) |
+| S3 | Fixtures (compte `admin@test.fr` / `admin`) chargées sur toute base vide, quel que soit l'environnement | Critique en prod | Corrigé |
+| S4 | Aucune limitation des tentatives sur `/api/login` (force brute) | Important en prod | Corrigé |
 | S5 | Mode debug : traces, chemins et SQL dans les réponses d'erreur | Critique en prod | Accepté en dev |
 | S6 | Secrets de dev versionnés (`JWT_PASSPHRASE`, `APP_SECRET` de `.env.dev`) | Important en prod | Accepté en dev |
 | S7 | Base : l'application se connecte en superutilisateur Postgres | Important en prod | Accepté en dev |
 | S8 | Adminer : `latest`, identifiants par défaut `stock`/`stock` sans `.env` | Important en prod | Accepté en dev |
 | S9 | Image backend dev : `php.ini-development`, `X-Powered-By`, dépendances dev | Important en prod | Accepté en dev |
 | S10 | Documentation OpenAPI/Swagger publique | Mineur | Accepté en dev |
-| S11 | SKU ou nom composé uniquement d'espaces accepté | Mineur | À corriger |
-| S12 | Regex du prix : `$` accepte un retour à la ligne final | Mineur | À corriger |
-| S13 | Front : `id` de l'URL inséré tel quel dans le chemin de l'API | Mineur | À corriger |
-| S14 | Reproductibilité : images non épinglées, `npm install` au lieu de `npm ci` | Mineur | À décider |
+| S11 | SKU ou nom composé uniquement d'espaces accepté | Mineur | Corrigé |
+| S12 | Regex du prix : `$` accepte un retour à la ligne final | Mineur | Corrigé |
+| S13 | Front : `id` de l'URL inséré tel quel dans le chemin de l'API | Mineur | Corrigé |
+| S14 | Reproductibilité : images non épinglées, `npm install` au lieu de `npm ci` | Mineur | Corrigé (Adminer, `npm ci`) |
 | S15 | Jeton en `localStorage`, pas de révocation (TTL 1 h) | Mineur | Accepté |
 | S16 | CORS : tout port de `localhost`/`127.0.0.1` autorisé | Mineur | Accepté en dev |
 | S17 | L'email de l'auteur d'un mouvement est visible de tout utilisateur connecté | Info | Accepté (voulu) |
@@ -125,6 +125,21 @@ Contexte : le projet est un **environnement de développement local** (ports pub
 ### S18 — Serveur de dev Vite (info, accepté en dev)
 
 - `http://127.0.0.1:5173/src/…` sert les sources avec source maps. `/.env`, `/@fs/…` et un `Host` étranger sont refusés (`403`). En prod : servir `dist/` (sans source maps).
+
+## Corrections appliquées (2026-12-10)
+
+| # | Correctif | Vérification |
+|---|---|---|
+| S1 | `StockLimitExceededException` (422) dans `Product::applyMovement()` si le stock final dépasse 2147483647 ; `LessThanOrEqual(2147483647)` sur `StockMovement::$quantity` et `Product::$alertThreshold` | tests unitaires ; `quantity: 2147483648` → `422`, stock et mouvements inchangés |
+| S2 | `requirements: ['id' => '\d{1,9}']` sur toutes les opérations avec `{id}`, et `productId` sur la sous-ressource | `/api/products/2147483648`, `/63abc`, `/api/categories/99999999999`, `/api/stock_movements/2147483648`, `/api/users/2147483648` → `404` ; IRI hors limites dans un body → `400`. Reste : `/api/products/999999/stock_movements` (produit inexistant) → `200` collection vide, sans risque |
+| S3 | `entrypoint.sh` : fixtures seulement si `APP_ENV` (résolu par Dotenv : environnement, `.env`, `.env.local`) vaut `dev` ; message sur stderr sinon | `dev` sans variable, `prod` avec `APP_ENV=prod` |
+| S4 | `symfony/rate-limiter` + `login_throttling: { max_attempts: 5, interval: '1 minute' }` ; la page de login affiche « Trop de tentatives » | 6e essai → `401` « Too many failed login attempts » (Lexik répond 401, pas 429), y compris avec le bon mot de passe |
+| S11 | `NotBlank(normalizer: 'trim')` sur `sku` et `name` | tests unitaires ; `422` par l'API |
+| S12 | `\z` dans la regex du prix | tests unitaires ; `"1.00\n"` → `422` |
+| S13 | `encodeURIComponent(id)` dans les appels du front | build et lint |
+| S14 | `adminer:6.3.1`, `npm ci` au démarrage du front | conteneurs relancés, `200` |
+
+Limites restantes notées : `NotBlank(normalizer: 'trim')` valide sans nettoyer (`" ABC-1 "` est stocké tel quel) ; deux entrées concurrentes peuvent encore dépasser la borne de S1 et donner un 500 (pas de verrou, raccourci déjà documenté) ; ids de 1 000 000 000 à 2 147 483 647 injoignables (sans portée réelle).
 
 ## Contrôles conformes
 
