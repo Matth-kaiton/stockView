@@ -14,11 +14,11 @@ export default function ProductDetailPage() {
   const [quantity, setQuantity] = useState('')
   const [reason, setReason] = useState('')
 
-  const product = useQuery({ queryKey: ['product', id], queryFn: () => apiFetch<Product>(`/products/${id}`) })
+  const product = useQuery({ queryKey: ['product', id], queryFn: () => apiFetch<Product>(`/products/${encodeURIComponent(id!)}`) })
   // shortcut: seule la 1re page (30 mouvements les plus récents) est chargée ; paginer au-delà.
   const movements = useQuery({
     queryKey: ['movements', id],
-    queryFn: () => apiFetch<Collection<StockMovement>>(`/products/${id}/stock_movements`),
+    queryFn: () => apiFetch<Collection<StockMovement>>(`/products/${encodeURIComponent(id!)}/stock_movements`),
   })
 
   const mutation = useMutation({

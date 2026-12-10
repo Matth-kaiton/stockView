@@ -10,14 +10,14 @@ export default function ProductFormPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
 
-  const product = useQuery({ queryKey: ['product', id], queryFn: () => apiFetch<Product>(`/products/${id}`), enabled: id !== undefined })
+  const product = useQuery({ queryKey: ['product', id], queryFn: () => apiFetch<Product>(`/products/${encodeURIComponent(id!)}`), enabled: id !== undefined })
   // shortcut: seules les 30 premières catégories sont chargées ; paginer au-delà.
   const categories = useQuery({ queryKey: ['categories'], queryFn: () => apiFetch<Collection<Category>>('/categories') })
 
   const mutation = useMutation({
     mutationFn: (body: object) =>
       id
-        ? apiFetch<Product>(`/products/${id}`, {
+        ? apiFetch<Product>(`/products/${encodeURIComponent(id)}`, {
             method: 'PATCH',
             body: JSON.stringify(body),
             headers: { 'Content-Type': 'application/merge-patch+json' },
