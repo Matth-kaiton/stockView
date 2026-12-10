@@ -1,0 +1,58 @@
+# Production : docker compose -f compose.prod.yaml --env-file .env.prod up -d --build
+# Projet séparé de la stack de dev (conteneurs, réseaux et volumes distincts).
+name: stockview-prod
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/prod/Dockerfile
+    restart: unless-stopped
+    environment:
+      SERVER_NAME: ${SERVER_NAME:?}
+      DEFAULT_URI: https://${SERVER_NAME:?}
+      APP_SECRET: ${APP_SECRET:?}
+      JWT_PASSPHRASE: ${JWT_PASSPHRASE:?}
+      DATABASE_URL: "postgresql://${APP_DB_USER:?}:${APP_DB_PASSWORD:?}@database:5432/${POSTGRES_DB:?}?serverVersion=18&charset=utf8"
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy_data:/data/caddy
+      - caddy_config:/config/caddy
+      - jwt:/app/config/jwt
+    depends_on:
+      database:
+        condition: service_healthy
+    networks: [default, db]
+
+  database:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?}
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      APP_DB_USER: ${APP_DB_USER:?}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?}
+    # -h : en TCP, pour ne pas voir « prête » la base temporaire des scripts d'init (socket seule)
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - db_data:/var/lib/postgresql
+      - ./docker/prod/postgres/init-app-role.sh:/docker-entrypoint-initdb.d/init-app-role.sh:ro
+    networks: [db]
+
+networks:
+  db:
+    internal: true
+
+volumes:
+  db_data: {}
+  caddy_data: {}
+  caddy_config: {}
+  jwt: {}

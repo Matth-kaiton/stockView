@@ -1,0 +1,36 @@
+{
+	skip_install_trust
+	frankenphp
+}
+
+# remplace la redirection HTTP -> HTTPS automatique de Caddy (qui envoie Server)
+http://{$SERVER_NAME} {
+	header -Server
+	redir https://{host}{uri} 308
+}
+
+{$SERVER_NAME} {
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+		# pas de script ni de style inline dans le build Vite : pas besoin de 'unsafe-inline'
+		Content-Security-Policy "default-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+	}
+	encode zstd br gzip
+
+	# API : Symfony (public/index.php)
+	handle /api* {
+		root /app/public
+		php_server
+	}
+
+	# front buildé ; les routes React (/products...) retombent sur index.html
+	handle {
+		root /app/dist
+		try_files {path} /index.html
+		file_server
+	}
+}

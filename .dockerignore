@@ -1,0 +1,20 @@
+# Contexte du build de prod (racine du dépôt). Le build de dev a pour contexte docker/backend : ce fichier ne s'y applique pas.
+.git
+.env
+.env.prod
+**/node_modules
+**/*.pem
+**/.env.local
+**/.env.*.local
+frontend/dist
+backend/vendor
+backend/var
+backend/public/bundles
+backend/.env.dev
+backend/.env.test
+backend/tests
+# fixtures : identifiants de dev en dur, bundle absent en prod
+backend/src/DataFixtures
+backend/.phpunit.cache
+backend/phpunit.dist.xml
+docs
