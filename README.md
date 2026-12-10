@@ -2,7 +2,7 @@
 
 ## Prérequis
 
-Docker avec Compose. Rien d'autre : PHP, Composer et la base tournent dans des conteneurs.
+Docker avec Compose. Rien d'autre : PHP, Composer, Node et la base tournent dans des conteneurs.
 
 ## Lancer le projet
 
@@ -19,6 +19,7 @@ Aucun `.env` n'est nécessaire : compose a des valeurs de dev par défaut. Pour 
 | API | http://localhost:8000/api |
 | Swagger UI | http://localhost:8000/api (dans un navigateur) |
 | Adminer | http://localhost:8081 (serveur `database`) |
+| Front (Vite, React) | http://localhost:5173 |
 
 Les ports ne sont publiés que sur `127.0.0.1`. PostgreSQL n'est pas publié sur l'hôte et vit sur un réseau Docker interne (`db`) : seuls le backend et Adminer y accèdent.
 
@@ -76,3 +77,15 @@ docker compose run --rm backend php bin/console doctrine:fixtures:load -n  # rec
 ```
 
 Si la stack tourne déjà, `docker compose exec backend <commande>` fonctionne aussi.
+
+## Commandes frontend
+
+Le front (`frontend/`, Vite + React + TypeScript) tourne dans le conteneur `frontend` : à chaque démarrage il lance `npm install` puis le serveur Vite avec rechargement à chaud. L'URL de l'API est dans `frontend/.env` (`VITE_API_URL`).
+
+```sh
+docker compose run --rm --no-deps frontend npm <commande>   # ex. npm install <paquet>
+docker compose run --rm --no-deps frontend npm run build
+docker compose run --rm --no-deps frontend npm run lint
+```
+
+Si la stack tourne déjà, `docker compose exec frontend <commande>` fonctionne aussi.
