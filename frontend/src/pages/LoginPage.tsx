@@ -23,7 +23,13 @@ export default function LoginPage() {
       setToken(token)
       navigate('/products')
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 401 ? 'Identifiants invalides' : apiErrorMessage(err))
+      if (err instanceof ApiError && err.status === 401) {
+        // Le blocage après 5 échecs (login_throttling) répond aussi 401 : on le reconnaît à son message.
+        const throttled = String((err.body as { message?: unknown } | null)?.message ?? '').startsWith('Too many')
+        setError(throttled ? 'Trop de tentatives, réessayez dans 1 minute.' : 'Identifiants invalides')
+      } else {
+        setError(apiErrorMessage(err))
+      }
     } finally {
       setPending(false)
     }

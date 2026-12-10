@@ -23,6 +23,9 @@ security:
         login:
             pattern: ^/api/login
             stateless: true
+            login_throttling:
+                max_attempts: 5
+                interval: '1 minute'
             json_login:
                 check_path: /api/login
                 username_path: email
