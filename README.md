@@ -22,6 +22,7 @@ Choix principaux :
 - **Démarrage automatique** : le backend attend que la base soit prête, installe les dépendances, génère les clés JWT, applique les migrations et charge les données de démo si besoin. Le front lance `npm ci` puis Vite.
 - **Base isolée** : PostgreSQL n'est pas publié sur l'hôte et vit sur un réseau Docker interne que seuls le backend et Adminer rejoignent.
 - **Front et back dans le même dépôt, par simplicité** : un `git clone` puis `docker compose up` suffisent pour tout tester (notamment pour un recruteur). En contexte réel, ils seraient dans deux dépôts séparés, avec des cycles de version et de déploiement indépendants ; l'image de prod récupérerait alors le build du front comme artefact au lieu de le construire elle-même.
+- **Front en Ant Design, organisé en Atomic Design** : la bibliothèque de composants [Ant Design 6](https://ant.design) fournit les atomes (boutons, champs, tableaux, tags), importés tels quels ; l'application compose par-dessus ses propres molécules, organismes et templates, et les pages ne gardent que les données et la navigation. Le thème (couleurs, contraste WCAG AA) tient dans un seul fichier de tokens. Détail dans « Organisation du front ».
 - **Stock cohérent** : un mouvement et la mise à jour du stock sont enregistrés dans la même transaction.
 
 ## Prérequis
