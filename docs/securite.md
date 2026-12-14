@@ -24,7 +24,7 @@ Contexte : le projet est un **environnement de développement local** (ports pub
 | S12 | Regex du prix : `$` accepte un retour à la ligne final | Mineur | Corrigé |
 | S13 | Front : `id` de l'URL inséré tel quel dans le chemin de l'API | Mineur | Corrigé |
 | S14 | Reproductibilité : images non épinglées, `npm install` au lieu de `npm ci` | Mineur | Corrigé (Adminer, `npm ci`) |
-| S15 | Jeton en `localStorage`, pas de révocation (TTL 1 h) | Mineur | Corrigé (cookie `HttpOnly` ; révocation toujours absente, acceptée) |
+| S15 | Jeton en `localStorage`, pas de révocation (TTL 1 h) | Mineur | Corrigé (cookie `HttpOnly` ; révocation au logout, voir O1) |
 | S16 | CORS : tout port de `localhost`/`127.0.0.1` autorisé | Mineur | Corrigé (plus de CORS) |
 | S17 | L'email de l'auteur d'un mouvement est visible de tout utilisateur connecté | Info | Accepté (voulu) |
 | S18 | Serveur de dev Vite : sources et source maps servies sur 5173 | Info | Corrigé en prod (reste en dev) |
@@ -113,7 +113,7 @@ Contexte : le projet est un **environnement de développement local** (ports pub
 ### S15 — Jeton en `localStorage`, pas de révocation (mineur, corrigé)
 
 - Constat initial : jeton RS256 (TTL 3600 s) stocké en `localStorage`, donc lisible par une éventuelle XSS (aucune trouvée).
-- Corrigé : le front ne stocke plus le jeton ; il circule dans le cookie `BEARER` `HttpOnly; Secure; SameSite=Strict` (voir « Corrections appliquées »). Limites résiduelles : le token figure aussi dans le corps de la réponse de login (voulu, pour curl et Swagger) ; pas de révocation, un token copié vaut jusqu'à son expiration (O1).
+- Corrigé : le front ne stocke plus le jeton ; il circule dans le cookie `BEARER` `HttpOnly; Secure; SameSite=Strict` (voir « Corrections appliquées »). Limites résiduelles : le token figure aussi dans le corps de la réponse de login (voulu, pour curl et Swagger). La révocation au logout a été ajoutée ensuite (O1).
 
 ### S16 — CORS (mineur, corrigé)
 
@@ -140,7 +140,7 @@ Contexte : le projet est un **environnement de développement local** (ports pub
 | S12 | `\z` dans la regex du prix | tests unitaires ; `"1.00\n"` → `422` |
 | S13 | `encodeURIComponent(id)` dans les appels du front | build et lint |
 | S14 | `adminer:6.3.1`, `npm ci` au démarrage du front | conteneurs relancés, `200` |
-| S15 | Lexik `set_cookies` : cookie `BEARER` `HttpOnly; Secure; SameSite=Strict`, durée du token ; extracteurs cookie et en-tête `Authorization` ; `GET /api/me` et `POST /api/logout` (`AuthController`) ; le front ne stocke plus rien (`localStorage` retiré) | tests unitaires ; via `http://localhost:5173/api` : login → `set-cookie: BEARER=…; expires=…; Max-Age=3600; path=/; secure; httponly; samesite=strict` ; `/api/me` et `/api/products` avec le seul cookie → `200` ; logout → `204`, `set-cookie: BEARER=deleted; …; Max-Age=0; path=/; secure; httponly; samesite=strict` ; puis `/api/me` → `401` ; `Authorization: Bearer` sur `:8000` → `200`. Reste : pas de révocation, un token copié vaut jusqu'à son expiration (1 h) |
+| S15 | Lexik `set_cookies` : cookie `BEARER` `HttpOnly; Secure; SameSite=Strict`, durée du token ; extracteurs cookie et en-tête `Authorization` ; `GET /api/me` et `POST /api/logout` (`AuthController`) ; le front ne stocke plus rien (`localStorage` retiré) | tests unitaires ; via `http://localhost:5173/api` : login → `set-cookie: BEARER=…; expires=…; Max-Age=3600; path=/; secure; httponly; samesite=strict` ; `/api/me` et `/api/products` avec le seul cookie → `200` ; logout → `204`, `set-cookie: BEARER=deleted; …; Max-Age=0; path=/; secure; httponly; samesite=strict` ; puis `/api/me` → `401` ; `Authorization: Bearer` sur `:8000` → `200`. Révocation ajoutée ensuite (O1) |
 | S16 | NelmioCorsBundle supprimé (paquet, config, `CORS_ALLOW_ORIGIN`) ; proxy Vite `/api` → `backend:8000`, `VITE_API_URL=/api` : front et API sur la même origine | preflight `OPTIONS` avec `Origin: http://evil.com` → `405` sans `Access-Control-Allow-Origin` ; `GET` avec `Origin: http://localhost:5173` → `200` sans en-tête `Access-Control-*` |
 
 Limites restantes notées : `NotBlank(normalizer: 'trim')` valide sans nettoyer (`" ABC-1 "` est stocké tel quel) ; deux entrées concurrentes peuvent encore dépasser la borne de S1 et donner un 500 (pas de verrou, raccourci déjà documenté) ; ids de 1 000 000 000 à 2 147 483 647 injoignables (sans portée réelle).
@@ -191,7 +191,7 @@ Date : 2026-12-10. Périmètre : stack de dev et prod locale (`compose.prod.yaml
 | N5 | API d'admin Caddy sur `localhost:2019` dans le conteneur | Info | Accepté |
 | N6 | Dev : le proxy Vite renvoie `Access-Control-Allow-Origin` pour toute origine `localhost` | Mineur | Corrigé |
 | N7 | Derrière un reverse proxy, le throttling du login voit une seule IP | Mineur | Documenté |
-| O1 | Pas de révocation du JWT après logout (copie valable jusqu'à expiration, 1 h) | Info | Accepté |
+| O1 | Pas de révocation du JWT après logout (copie valable jusqu'à expiration, 1 h) | Info | Corrigé |
 | O2 | Secrets en variables d'environnement visibles par `docker inspect` ; `backend/.env` de dev copié dans l'image mais surchargé | Info | Accepté |
 
 - **N1** : `docker/prod/Caddyfile` ajoute sur tout le site `Strict-Transport-Security "max-age=31536000"`, `X-Content-Type-Options nosniff`, `X-Frame-Options DENY`, `Referrer-Policy same-origin` et `Content-Security-Policy "default-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"`. Pour se passer de `unsafe-inline`, les 4 `style={{ whiteSpace: 'pre-line' }}` du front deviennent la classe `.error` ; `dist/index.html` et les assets ne contiennent ni script ni style inline. Vérifié : les 5 en-têtes sur `https://localhost/` et `/api/me`.
@@ -201,6 +201,7 @@ Date : 2026-12-10. Périmètre : stack de dev et prod locale (`compose.prod.yaml
 - **N5** : non joignable hors du conteneur (`curl localhost:2019` depuis l'hôte échoue) ; `admin off` casserait le healthcheck de l'image FrankenPHP (`curl http://localhost:2019/metrics`).
 - **N6** : `server.cors: false` dans `frontend/vite.config.ts`. Vérifié : preflight `OPTIONS :5173/api/categories` avec `Origin: http://localhost:3000` → sans `Access-Control-Allow-Origin`.
 - **N7** : README (« Déploiement ») : définir `SYMFONY_TRUSTED_PROXIES` derrière un reverse proxy ou un load balancer.
+- **O1** : `blocklist_token` de Lexik (claim `jti`, liste dans `cache.app`) ; `POST /api/logout` y ajoute le token présenté (`AuthController`). Tests unitaires ; via `http://localhost:5173/api` : `/api/me` avec `Authorization: Bearer` → `200`, logout → `204`, même token → `401` ; logout sans token ou avec un token bidon → `204` ; nouveau login → `200`. Limite : liste sur le disque du conteneur, perdue si le conteneur est recréé ou le pool vidé (README, « Limites connues »).
 - **Logout** (constaté au passage) : `POST /api/logout` avec un cookie `BEARER` invalide ou expiré répondait `401` sans effacer le cookie. Firewall `logout` (`^/api/logout$`, `security: false`) avant `api` : toujours `204` et `Set-Cookie: BEARER=deleted`, en dev comme en prod.
 - **Image** : extension `zip` retirée (inutile sans Composer) ; `backend/src/DataFixtures` exclu par `.dockerignore` (identifiants de dev en dur, bundle absent en prod). `cache:warmup` au build et démarrage du conteneur vérifiés.
 

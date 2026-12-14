@@ -104,7 +104,7 @@ Après 5 tentatives de connexion ratées en une minute pour un même email depui
 La connexion pose aussi le token dans un cookie `BEARER` (`HttpOnly; Secure; SameSite=Strict`, 1 h), accepté par l'API au même titre que l'en-tête : c'est ce qu'utilise le front, qui ne stocke ni ne lit le token. En dev, les cookies ne dépendent pas du port : un login dans Swagger sur `:8000` connecte aussi le front sur `:5173` (même cookie `BEARER` pour `localhost`).
 
 - `GET /api/me` (authentifié) → `{"email": "...", "roles": [...]}` de l'utilisateur courant, lu en base.
-- `POST /api/logout` → `204` et cookie `BEARER` expiré. Le token lui-même n'est pas révoqué : une copie reste valable jusqu'à son expiration.
+- `POST /api/logout` → `204` et cookie `BEARER` expiré. Le token présenté (cookie ou en-tête `Authorization`) est révoqué côté serveur : toute copie est ensuite refusée avec `401`. Sans token, ou avec un token invalide ou expiré, la réponse reste `204`.
 
 ```sh
 curl -c jar -H 'Content-Type: application/json' -d '{"email":"admin@test.fr","password":"admin"}' http://localhost:5173/api/login
@@ -152,7 +152,7 @@ Format JSON-LD : une collection renvoie ses éléments dans `member` et leur nom
 
 ## Utiliser le front
 
-Ouvrir http://localhost:5173 et se connecter avec un compte de test. La session tient dans le cookie `BEARER` (voir « Authentification ») ; le front connaît l'utilisateur et ses rôles par `GET /api/me`. Sans session valide, toute page renvoie vers `/login`, et une réponse `401` de l'API aussi. Le bouton « Déconnexion », dans l'en-tête de chaque page (avec le menu et l'email de l'utilisateur), appelle `POST /api/logout` (cookie supprimé) et ramène au login.
+Ouvrir http://localhost:5173 et se connecter avec un compte de test. La session tient dans le cookie `BEARER` (voir « Authentification ») ; le front connaît l'utilisateur et ses rôles par `GET /api/me`. Sans session valide, toute page renvoie vers `/login`, et une réponse `401` de l'API aussi. Le bouton « Déconnexion », dans l'en-tête de chaque page (avec le menu et l'email de l'utilisateur), appelle `POST /api/logout` (cookie supprimé, token révoqué) et ramène au login.
 
 Safari peut refuser le cookie `Secure` sur `http://localhost` : en dev, utiliser Chrome ou Firefox.
 
@@ -219,7 +219,7 @@ Tests unitaires du backend (entités, validation, processors, contrôleur `/api/
 - Pas de verrou sur les mouvements concurrents : deux mouvements simultanés sur un même produit peuvent se gêner (stock calculé sur une valeur périmée, ou `500` au-delà de la borne de quantité).
 - `GET /api/products/{id}/stock_movements` d'un produit inexistant répond `200` avec une liste vide au lieu de `404` ([S2](docs/securite.md)).
 - En dev seulement (corrigé dans l'image de prod) : mode debug avec traces et SQL dans les erreurs, secrets de dev versionnés, connexion à PostgreSQL en superutilisateur, Adminer `stock`/`stock`, `php.ini-development` et `X-Powered-By`, Swagger public, sources Vite sur 5173 ([S5-S10, S18](docs/securite.md)).
-- Pas de révocation des JWT : « Déconnexion » supprime le cookie, mais un token copié reste valable jusqu'à son expiration (1 h).
+- Révocation des JWT : la liste des tokens révoqués est dans le cache `cache.app`, sur le disque du conteneur (`var/share/<env>/pools/app`, sans volume en prod). Elle survit à un redémarrage, mais un conteneur recréé (`up -d --build`) ou un `cache:pool:clear cache.app` rend à nouveau valides les tokens révoqués non expirés (1 h au plus) ; plusieurs instances devraient partager ce cache.
 - Prod : secrets passés en variables d'environnement (lisibles par `docker inspect` sur l'hôte) ; pas de Docker secrets ni de coffre.
 - Prod : `JWT_PASSPHRASE` ne doit plus changer une fois les clés générées (sinon supprimer le volume `jwt` : tous les tokens en cours deviennent invalides).
 

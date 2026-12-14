@@ -14,3 +14,7 @@ lexik_jwt_authentication:
         BEARER: { samesite: strict, path: /, secure: true, httpOnly: true }
     # le token reste aussi dans le corps de la réponse de login (curl, scripts)
     remove_token_from_body_when_cookies_used: false
+    # révocation à la déconnexion : claim jti ajouté aux tokens, jti bloqués gardés en cache jusqu'à leur expiration
+    blocklist_token:
+        enabled: true
+        cache: cache.app
