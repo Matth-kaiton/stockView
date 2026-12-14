@@ -6,6 +6,18 @@ Application de gestion de stock : produits rangés par catégorie, stock modifi�
 
 Le projet est un **environnement de développement local** entièrement dockerisé : une API Symfony/API Platform sécurisée par JWT, un front React et une base PostgreSQL, lancés par une seule commande. Une image et un compose de **production** sont aussi fournis et testés en local (voir « Déploiement ») ; l'application n'est pas mise en ligne.
 
+## Aperçu
+
+Liste des produits (recherche par SKU et par nom, filtre par catégorie, niveau de stock, pagination) :
+
+![Liste des produits](docs/screenshots/produits.png)
+
+Détail d'un produit (mouvement de stock et historique) et formulaire d'édition (admin) :
+
+![Détail d'un produit](docs/screenshots/detail-produit.png)
+
+![Formulaire produit](docs/screenshots/formulaire-produit.png)
+
 ## Stack
 
 | Élément | Choix |
